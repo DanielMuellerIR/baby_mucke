@@ -292,9 +292,7 @@ private struct StationDraft: Identifiable {
     }
 
     var isURLValid: Bool {
-        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let u = URL(string: trimmed), let scheme = u.scheme?.lowercased() else { return false }
-        return ["http", "https"].contains(scheme)
+        StationURL.isPlayable(url)
     }
 
     var canSave: Bool {
@@ -383,7 +381,12 @@ private struct StationsJSONDocument: FileDocument {
     var data: Data
 
     init(stations: [Station]) {
-        data = (try? StationStore.stationsEncoder.encode(stations)) ?? Data("[]".utf8)
+        // Bewusst NICHT `StationStore.stationsEncoder`: Die Eigenschaft liegt in
+        // einer @MainActor-Klasse, dieser Initialisierer ist nicht isoliert.
+        // Im Swift-5-Modus ist der Zugriff eine Warnung, im Swift-6-Modus ein
+        // Fehler — und der Export braucht gar keine Main-Actor-Bindung.
+        // `StationsCodec` liefert beiden Wegen dieselbe Konfiguration.
+        data = (try? StationsCodec.makeEncoder().encode(stations)) ?? Data("[]".utf8)
     }
 
     init(configuration: ReadConfiguration) throws {

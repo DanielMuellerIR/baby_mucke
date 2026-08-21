@@ -71,11 +71,7 @@ final class StationStore: ObservableObject {
 
     // MARK: - Laden / Speichern
 
-    static let stationsEncoder: JSONEncoder = {
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return enc
-    }()
+    static let stationsEncoder: JSONEncoder = StationsCodec.makeEncoder()
     static let stationsDecoder = JSONDecoder()
 
     func loadStations() {
@@ -104,13 +100,32 @@ final class StationStore: ObservableObject {
             try? FileManager.default.removeItem(at: bakURL)
             try? FileManager.default.copyItem(at: stationsURL, to: bakURL)
             stations = seededStations()
+            // Die Seed-Liste MUSS die beschaedigte Datei ersetzen — anders als
+            // im Zweig fuer die fehlende Datei fehlte das bisher. Sonst bleibt
+            // die kaputte Datei aktiv, jeder Start wiederholt den Fehler und
+            // vergibt neue UUIDs; `lastPlayedStationID` passt danach zu keinem
+            // Sender mehr. Schlaegt auch das Schreiben fehl, ist das ein
+            // sichtbarer Fehler und keine stille Notlage.
+            do {
+                try writeStations()
+            } catch {
+                Self.log.error("Seed-Liste konnte die beschaedigte stations.json nicht ersetzen: \(error)")
+                assertionFailure("stations.json nicht ersetzbar: \(error)")
+            }
         }
+    }
+
+    // Schreibt die aktuelle Liste und meldet einen Fehler nach oben. Die
+    // Puffer-Variante `saveStations()` schluckt ihn bewusst weiter, weil die
+    // meisten Aufrufer nichts Besseres tun koennen als weiterzulaufen.
+    private func writeStations() throws {
+        let data = try Self.stationsEncoder.encode(stations)
+        try data.write(to: stationsURL, options: .atomic)
     }
 
     func saveStations() {
         do {
-            let data = try Self.stationsEncoder.encode(stations)
-            try data.write(to: stationsURL, options: .atomic)
+            try writeStations()
         } catch {
             Self.log.error("stations.json konnte nicht gespeichert werden: \(error)")
         }
@@ -159,8 +174,20 @@ final class StationStore: ObservableObject {
             try? FileManager.default.copyItem(at: stationsURL, to: backupURL)
         }
 
+        // Erst schreiben, dann veroeffentlichen. Frueher lief es umgekehrt und
+        // `saveStations()` verschluckte den Schreibfehler: Der Import galt als
+        // erfolgreich, war nach dem naechsten App-Start aber weg — und der
+        // Player wurde zwischenzeitlich auf die nur fluechtige Liste
+        // synchronisiert. Bei einem Fehler bleibt der alte Stand stehen und
+        // der Fehler erreicht den bestehenden Alert.
+        let previous = stations
         stations = normalized
-        saveStations()
+        do {
+            try writeStations()
+        } catch {
+            stations = previous
+            throw error
+        }
     }
 
     // MARK: - Seed
@@ -215,7 +242,9 @@ final class StationStore: ObservableObject {
             var s = station
             s.name = s.name.trimmingCharacters(in: .whitespacesAndNewlines)
             s.url = s.url.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !s.name.isEmpty, !s.url.isEmpty else { return nil }
+            // Dieselbe Pruefung wie in der Bearbeiten-Maske: Was der Nutzer
+            // dort nicht sichern darf, darf auch kein Import einschleusen.
+            guard !s.name.isEmpty, StationURL.isPlayable(s.url) else { return nil }
 
             // Handgepflegte JSON-Dateien koennen IDs kopieren. Doppelte IDs
             // wuerden Auswahl, Verlauf und Bearbeiten durcheinanderbringen.
@@ -238,5 +267,35 @@ enum StationImportError: LocalizedError {
         case .emptyOrInvalid:
             return String(localized: "Keine gültigen Sender gefunden.")
         }
+    }
+}
+
+// Encoder-Konfiguration ohne Actor-Bindung. `StationStore` ist @MainActor;
+// eine dort deklarierte gemeinsame Encoder-Instanz waere aus dem nicht
+// isolierten Dokument-Export nicht sauber lesbar (Swift-6-Fehler). Eine reine
+// Fabrikfunktion loest das, ohne die Konfiguration zu verdoppeln.
+enum StationsCodec {
+    static func makeEncoder() -> JSONEncoder {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return enc
+    }
+}
+
+// Was als Stream-Adresse durchgeht. `URL(string:)` allein genuegt nicht:
+// Foundation akzeptiert auch `https:foo`, `https://` und `http:/kaputt` — alle
+// drei haben KEINEN Host und sind als Stream-Adresse unbrauchbar, bestanden
+// aber die frueher rein schemabasierte Pruefung und aktivierten den
+// Sichern-Knopf. Der Fehler zeigte sich erst beim Abspielen.
+enum StationURL {
+    static func isPlayable(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              let host = components.host, !host.isEmpty
+        else { return false }
+        return true
     }
 }

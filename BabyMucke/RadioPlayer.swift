@@ -178,8 +178,13 @@ final class RadioPlayer: ObservableObject {
 
         player.play()
         let capturedGeneration = playGeneration
-        // codereview-ok: onTitle wird NICHT in ICYMetadataReader.stop() genullt — start() ruft stop() als erste Zeile, das wuerde den gerade gesetzten Callback sofort wieder loeschen; verspaetete Callbacks fangen wir stattdessen ueber capturedGeneration ab (2026-07-08)
-        icy.onTitle = { [weak self] title in
+        // Der Callback geht mit dem Stream an den Reader und haengt dort an
+        // GENAU dieser Task (siehe ICYMetadataReader.currentHandler). Frueher
+        // stand er als austauschbare `onTitle`-Eigenschaft davor; ein noch
+        // laufender Callback des alten Senders konnte dann den bereits
+        // ersetzten neuen Handler erwischen und lief mit dessen Generation
+        // durch die Pruefung unten hindurch.
+        icy.start(url: url) { [weak self] title in
             // Inneres [weak self] weggelassen: self ist hier schon das (schwache)
             // Optional der aeusseren Closure, ein erneutes weak-Capture waere redundant.
             Task { @MainActor in
@@ -187,7 +192,6 @@ final class RadioPlayer: ObservableObject {
                 self.setNowPlaying(title)
             }
         }
-        icy.start(url: url)
         setStatus("Puffert ...")
         isLoading = true
         refreshNowPlayingCenter()

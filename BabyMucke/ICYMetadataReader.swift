@@ -5,8 +5,6 @@ import Foundation
 // vielen Sendern nicht verlaesslich an die App weiter. Deshalb oeffnen wir eine
 // zweite leichte Verbindung nur fuer Metadaten.
 final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
-    var onTitle: ((String) -> Void)?
-
     private var session: URLSession?
     private var task: URLSessionDataTask?
 
@@ -24,6 +22,14 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
 
     // Parser-Zustand. Nur auf delegateQueue gelesen/geschrieben (siehe oben).
     private var currentTask: URLSessionDataTask?
+    // Titel-Callback GENAU dieses Streams. Frueher lag er als austauschbare
+    // `onTitle`-Eigenschaft offen und wurde erst im verzoegerten Main-Queue-Block
+    // aufgeloest: Beim Senderwechsel konnte ein noch laufender Callback der alten
+    // Task den bereits ersetzten Handler des NEUEN Senders erwischen — der alte
+    // Titel lief dann durch dessen Generationspruefung und erschien unter dem
+    // falschen Sender (auch in verlauf.json). Jetzt haengt der Handler am
+    // Parser-Zustand und wird zusammen mit `currentTask` gesetzt und geraeumt.
+    private var currentHandler: ((String) -> Void)?
     private var metaint = 0
     private var skip = 0
     private var inMeta = false
@@ -31,7 +37,10 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
     private var buf = [UInt8]()
     private var lastTitle = ""
 
-    func start(url: URL) {
+    // Der Titel-Callback wird zusammen mit dem Stream uebergeben und gehoert
+    // fest zu ihm. Eine getrennt setzbare Eigenschaft laedt genau zu dem Fehler
+    // ein, den `currentHandler` oben beschreibt.
+    func start(url: URL, onTitle: @escaping (String) -> Void) {
         stop()
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 20
@@ -42,8 +51,19 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         req.setValue("BabyMucke/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         let t = s.dataTask(with: req)
         task = t
+        // Uebergabe auf der Delegate-Queue, wo auch der Parser-Zustand lebt.
+        // Die Queue ist seriell und arbeitet in Reihenfolge: Noch laufende
+        // Callbacks der alten Session stehen davor und sehen deshalb weiterhin
+        // den alten Handler — genau richtig, denn sie tragen den alten Titel.
+        delegateQueue.addOperation { [weak self] in
+            self?.nextHandler = onTitle
+        }
         t.resume()
     }
+
+    // Handler des zuletzt gestarteten Streams, bis dessen Response eintrifft.
+    // Nur auf der Delegate-Queue angefasst.
+    private var nextHandler: ((String) -> Void)?
 
     // Nur Session/Task abbauen (laeuft auf dem aufrufenden Main-Thread). Der
     // Parser-Zustand wird hier bewusst NICHT zurueckgesetzt — das geschieht beim
@@ -62,6 +82,7 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         // Frischer Stream: Parser-Zustand hier auf der Delegate-Queue zuruecksetzen
         // (statt im main-seitigen stop()), damit kein Datenrennen entsteht.
         currentTask = dataTask
+        currentHandler = nextHandler
         metaint = 0
         skip = 0
         inMeta = false
@@ -108,14 +129,21 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        // Nur der Abschluss der AKTUELLEN Task darf den Parserzustand raeumen.
+        // Alte und neue URLSession teilen sich diese serielle Queue, garantieren
+        // aber keine sitzungsuebergreifende Reihenfolge: Der Abschluss der beim
+        // Senderwechsel abgebrochenen Task kann NACH der Response der neuen
+        // eintreffen. Ohne diese Wache loeschte er deren gerade initialisierten
+        // Zustand, und der neue Stream lief bis zum naechsten Neuaufbau der
+        // Metadatenverbindung ohne Live-Titel und ohne Verlaufseintraege.
+        guard task === currentTask else { return }
         metaint = 0
         skip = 0
         inMeta = false
         metaLeft = 0
         buf.removeAll(keepingCapacity: false)
-        if task === currentTask {
-            currentTask = nil
-        }
+        currentTask = nil
+        currentHandler = nil
     }
 
     private func parse(_ bytes: [UInt8]) {
@@ -128,7 +156,11 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         let title = decodeICY(titleBytes).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, title != lastTitle else { return }
         lastTitle = title
-        DispatchQueue.main.async { self.onTitle?(title) }
+        // Handler SOFORT auf der Delegate-Queue aufloesen, nicht erst im
+        // verzoegerten Main-Queue-Block: Sonst liefe der Titel in den
+        // inzwischen ausgetauschten Handler des naechsten Senders.
+        guard let handler = currentHandler else { return }
+        DispatchQueue.main.async { handler(title) }
     }
 
     // Viele Sender schicken keine UTF-8-Titel. Die Reihenfolge ist wichtig:

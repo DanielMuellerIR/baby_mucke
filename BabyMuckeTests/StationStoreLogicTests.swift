@@ -218,4 +218,61 @@ final class StationStoreLogicTests: XCTestCase {
         try Data(#"[{"name":"","url":""}]"#.utf8).write(to: file)
         XCTAssertThrowsError(try store.importStations(fromFile: file))
     }
+
+    // MARK: - Review-Funde 2026-08-21
+
+    func testCorruptFileIsReplacedOnDisk() throws {
+        let base = tempBase()
+        try writeStations("das ist kein JSON", into: base)
+
+        let first = StationStore(directory: base)
+        XCTAssertFalse(first.stations.isEmpty)
+        let firstIDs = first.stations.map(\.id)
+
+        // Die beschaedigte Datei muss ERSETZT sein: Ein zweiter Start darf nicht
+        // erneut in den Fehlerzweig laufen und neue UUIDs vergeben — sonst
+        // passte `lastPlayedStationID` nach jedem Neustart zu keinem Sender.
+        let bak = base.appendingPathComponent("BabyMucke/stations.json.bak")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: bak.path))
+        let second = StationStore(directory: base)
+        XCTAssertEqual(second.stations.map(\.id), firstIDs)
+    }
+
+    func testImportKeepsPreviousListWhenWritingFails() throws {
+        let base = tempBase()
+        try writeStations(#"[{"name":"Alt","url":"http://alt.example/stream"}]"#, into: base)
+        let store = StationStore(directory: base)
+        XCTAssertEqual(store.stations.map(\.name), ["Alt"])
+
+        // Schreiben unmoeglich machen: Die Datei durch ein Verzeichnis ersetzen.
+        let target = base.appendingPathComponent("BabyMucke/stations.json")
+        try FileManager.default.removeItem(at: target)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+
+        let neu = Station(name: "Neu", url: "http://neu.example/stream")
+        XCTAssertThrowsError(try importStations([neu], into: store, from: base))
+        // Kein halber Zustand: Die Oberflaeche darf keinen Import bestaetigen,
+        // der nach dem naechsten Start wieder weg waere.
+        XCTAssertEqual(store.stations.map(\.name), ["Alt"])
+    }
+
+    func testImportRejectsHostlessURLs() throws {
+        let base = tempBase()
+        let store = StationStore(directory: base)
+        let file = base.appendingPathComponent("hostless.json")
+        try Data(#"[{"name":"Kaputt","url":"https://"},{"name":"Auch","url":"https:foo"},{"name":"Und","url":"http:/kaputt"}]"#.utf8)
+            .write(to: file)
+        XCTAssertThrowsError(try store.importStations(fromFile: file))
+    }
+
+    func testStationURLRequiresHost() {
+        // Foundation akzeptiert diese drei Formen, alle haben keinen Host.
+        XCTAssertFalse(StationURL.isPlayable("https://"))
+        XCTAssertFalse(StationURL.isPlayable("https:foo"))
+        XCTAssertFalse(StationURL.isPlayable("http:/kaputt"))
+        XCTAssertFalse(StationURL.isPlayable("ftp://host/stream"))
+        XCTAssertFalse(StationURL.isPlayable("   "))
+        XCTAssertTrue(StationURL.isPlayable("http://a.example/stream"))
+        XCTAssertTrue(StationURL.isPlayable(" https://b.example:8000/live "))
+    }
 }
