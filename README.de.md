@@ -26,9 +26,13 @@ Ein nativer iPhone-Internetradio-Player (SwiftUI + AVPlayer): Sender antippen un
 Der gesamte Ablauf ist skriptbar — praktisch für Automatisierung und KI-Agenten. Benötigt macOS mit installiertem Xcode.
 
 ```bash
-./scripts/build-simulator.sh                          # Build für den iOS-Simulator (ohne Code-Signing)
+./build.sh                                            # Release-Build für iPhone-Hardware, unsigniert; letzte Zeile = Pfad zur .app
+./build.sh --simulator                                # dasselbe für den iOS-Simulator
+./scripts/build-simulator.sh                          # Debug-Build für den iOS-Simulator (ohne Code-Signing)
 ./scripts/run-tests.sh                                # Unit-Tests im iOS-Simulator (wählt Simulator automatisch)
 ```
+
+`build.sh` ist der einheitliche Einstieg aller eigenen Projekte. Ein `install.sh` und ein `release.sh` gibt es hier bewusst nicht: Als iOS-App lässt sich Baby, Mucke! weder nach `/Applications` installieren noch als notarisiertes DMG verteilen; aufs iPhone kommt sie über `scripts/build-device.sh`.
 
 In einem laufenden Simulator installieren und starten:
 

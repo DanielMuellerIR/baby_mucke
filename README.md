@@ -26,9 +26,13 @@ A native iPhone internet-radio player (SwiftUI + AVPlayer) with a "Black MIDI" l
 The whole flow is scriptable — handy for automation and AI agents. Requires macOS with Xcode installed.
 
 ```bash
-./scripts/build-simulator.sh                          # build for the iOS Simulator (no code signing)
+./build.sh                                            # unsigned Release build for iPhone hardware; last line = path to the .app
+./build.sh --simulator                                # same for the iOS Simulator
+./scripts/build-simulator.sh                          # Debug build for the iOS Simulator (no code signing)
 ./scripts/run-tests.sh                                # run the unit tests (auto-selects a simulator)
 ```
+
+`build.sh` is the common entry point shared by all of the author's projects. There is deliberately no `install.sh` or `release.sh`: as an iOS app, Baby, Mucke! can neither be installed into `/Applications` nor shipped as a notarized DMG; it gets onto an iPhone via `scripts/build-device.sh`.
 
 Install and launch in a booted simulator:
 

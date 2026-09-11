@@ -12,7 +12,12 @@ Stand: 2026-08-20
 - Git-Repo unter `~/git/baby_mucke` ist initialisiert, Branch `main`.
 - Aktuelle App-Version: **0.1.17**.
 - iOS-Projekt `BabyMucke.xcodeproj` existiert und baut fuer den iOS-Simulator.
-- Build-Befehl: `./scripts/build-simulator.sh`.
+- Build-Befehl: `./scripts/build-simulator.sh` (Debug, Simulator).
+- `./build.sh` (Repo-Wurzel, Regel vom 2026-09-11): Release-Build per xcodebuild ohne
+  Signatur-Voraussetzungen, Protokoll in `build/build.log`, letzte stdout-Zeile ist der
+  Pfad zur `.app`; `--simulator` baut fuer den Simulator. `install.sh` und `release.sh`
+  entfallen bewusst: iOS-App, kein `/Applications`, kein notarisiertes DMG — aufs Geraet
+  geht es weiter ueber `scripts/build-device.sh`.
 - Unit-Test-Target `BabyMuckeTests` (54 Tests: reine Logik plus Verlauf-Pruning,
   Persistenz-Roundtrip und Sender-Store ueber injizierbaren Ordner) vorhanden;
   Lauf: `./scripts/run-tests.sh` (waehlt Simulator automatisch).
@@ -169,6 +174,7 @@ Stand nach On-Device-Test (2026-07-08, echtes iPhone):
 - [AGENTS.md](AGENTS.md) — Projektprofil, Arbeitsregeln und dieses Datei-Verzeichnis.
 - [README.de.md](README.de.md) — Projekt-Einstieg und Nutzerdokumentation.
 - [README.md](README.md) — Projekt-Einstieg und Nutzerdokumentation.
+- `build.sh` — Release-Build ohne Signatur (xcodebuild), Ergebnispfad als letzte Zeile.
 - `BabyMucke/` — Projektbestandteil; Details stehen im Code bzw. in der verlinkten Dokumentation.
 - `BabyMucke.xcodeproj/` — Projektbestandteil; Details stehen im Code bzw. in der verlinkten Dokumentation.
 - `BabyMuckeTests/` — Projektbestandteil; Details stehen im Code bzw. in der verlinkten Dokumentation.
