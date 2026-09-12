@@ -1,5 +1,31 @@
 import Foundation
 
+// Bindet jeden Callback an genau die Task, für die er registriert wurde. Die
+// kleine Zustandskomponente lässt sich ohne echte Netzwerkverbindung testen.
+struct ICYSessionRegistry {
+    typealias Handler = (String) -> Void
+
+    private var activeTaskIdentifier: Int?
+    private var handlers: [Int: Handler] = [:]
+
+    mutating func register(taskIdentifier: Int, handler: @escaping Handler) {
+        activeTaskIdentifier = taskIdentifier
+        handlers[taskIdentifier] = handler
+    }
+
+    mutating func handlerForResponse(taskIdentifier: Int) -> Handler? {
+        guard activeTaskIdentifier == taskIdentifier else { return nil }
+        return handlers[taskIdentifier]
+    }
+
+    mutating func complete(taskIdentifier: Int) {
+        handlers.removeValue(forKey: taskIdentifier)
+        if activeTaskIdentifier == taskIdentifier {
+            activeTaskIdentifier = nil
+        }
+    }
+}
+
 // Liest den ICY-Live-Titel (StreamTitle) direkt aus dem Shoutcast/Icecast-
 // Stream. AVPlayer spielt zwar den Stream, reicht diese Live-Metadaten aber bei
 // vielen Sendern nicht verlaesslich an die App weiter. Deshalb oeffnen wir eine
@@ -30,6 +56,7 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
     // falschen Sender (auch in verlauf.json). Jetzt haengt der Handler am
     // Parser-Zustand und wird zusammen mit `currentTask` gesetzt und geraeumt.
     private var currentHandler: ((String) -> Void)?
+    private var sessionRegistry = ICYSessionRegistry()
     private var metaint = 0
     private var skip = 0
     private var inMeta = false
@@ -51,19 +78,17 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         req.setValue("BabyMucke/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         let t = s.dataTask(with: req)
         task = t
-        // Uebergabe auf der Delegate-Queue, wo auch der Parser-Zustand lebt.
-        // Die Queue ist seriell und arbeitet in Reihenfolge: Noch laufende
-        // Callbacks der alten Session stehen davor und sehen deshalb weiterhin
-        // den alten Handler — genau richtig, denn sie tragen den alten Titel.
-        delegateQueue.addOperation { [weak self] in
-            self?.nextHandler = onTitle
+        // Die Registrierung muss fertig sein, bevor die Task eine Response
+        // liefern kann. Danach entscheidet ihre ID statt der Callback-Reihenfolge.
+        let registration = BlockOperation { [weak self] in
+            self?.sessionRegistry.register(
+                taskIdentifier: t.taskIdentifier,
+                handler: onTitle
+            )
         }
+        delegateQueue.addOperations([registration], waitUntilFinished: true)
         t.resume()
     }
-
-    // Handler des zuletzt gestarteten Streams, bis dessen Response eintrifft.
-    // Nur auf der Delegate-Queue angefasst.
-    private var nextHandler: ((String) -> Void)?
 
     // Nur Session/Task abbauen (laeuft auf dem aufrufenden Main-Thread). Der
     // Parser-Zustand wird hier bewusst NICHT zurueckgesetzt — das geschieht beim
@@ -79,10 +104,16 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
                     didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        // Frischer Stream: Parser-Zustand hier auf der Delegate-Queue zuruecksetzen
-        // (statt im main-seitigen stop()), damit kein Datenrennen entsteht.
+        // Eine verspätete Response einer abgebrochenen Task darf weder den
+        // neuen Handler übernehmen noch dessen Parser-Zustand überschreiben.
+        guard let handler = sessionRegistry.handlerForResponse(
+            taskIdentifier: dataTask.taskIdentifier
+        ) else {
+            completionHandler(.cancel)
+            return
+        }
         currentTask = dataTask
-        currentHandler = nextHandler
+        currentHandler = handler
         metaint = 0
         skip = 0
         inMeta = false
@@ -129,6 +160,7 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        sessionRegistry.complete(taskIdentifier: task.taskIdentifier)
         // Nur der Abschluss der AKTUELLEN Task darf den Parserzustand raeumen.
         // Alte und neue URLSession teilen sich diese serielle Queue, garantieren
         // aber keine sitzungsuebergreifende Reihenfolge: Der Abschluss der beim

@@ -92,6 +92,11 @@ final class StationStore: ObservableObject {
                 stations = seededStations()
                 saveStations()
             } else {
+                if Self.needsIDMigration(data) {
+                    // Erst die einmalig erzeugten UUIDs speichern, dann den Zustand
+                    // veröffentlichen. So sieht ein Neustart dieselben Identitäten.
+                    try writeStations(list)
+                }
                 stations = list
             }
         } catch {
@@ -118,9 +123,19 @@ final class StationStore: ObservableObject {
     // Schreibt die aktuelle Liste und meldet einen Fehler nach oben. Die
     // Puffer-Variante `saveStations()` schluckt ihn bewusst weiter, weil die
     // meisten Aufrufer nichts Besseres tun koennen als weiterzulaufen.
-    private func writeStations() throws {
-        let data = try Self.stationsEncoder.encode(stations)
+    private func writeStations(_ list: [Station]? = nil) throws {
+        let data = try Self.stationsEncoder.encode(list ?? stations)
         try data.write(to: stationsURL, options: .atomic)
+    }
+
+    private static func needsIDMigration(_ data: Data) -> Bool {
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return false
+        }
+        return rows.contains { row in
+            guard let raw = row["id"] as? String else { return true }
+            return UUID(uuidString: raw) == nil
+        }
     }
 
     func saveStations() {
@@ -131,28 +146,32 @@ final class StationStore: ObservableObject {
         }
     }
 
-    func upsert(_ station: Station) {
+    func upsert(_ station: Station) throws {
         var cleaned = station
         cleaned.name = cleaned.name.trimmingCharacters(in: .whitespacesAndNewlines)
         cleaned.url = cleaned.url.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !cleaned.name.isEmpty, !cleaned.url.isEmpty else { return }
-        if let i = stations.firstIndex(where: { $0.id == cleaned.id }) {
-            stations[i] = cleaned
+        var updated = stations
+        if let i = updated.firstIndex(where: { $0.id == cleaned.id }) {
+            updated[i] = cleaned
         } else {
-            stations.append(cleaned)
+            updated.append(cleaned)
         }
-        saveStations()
+        try writeStations(updated)
+        stations = updated
     }
 
-    func delete(_ station: Station) {
-        stations.removeAll { $0.id == station.id }
+    func delete(_ station: Station) throws {
+        let updated = stations.filter { $0.id != station.id }
+        try writeStations(updated)
+        stations = updated
         // Verwaisten lastPlayed-Eintrag bereinigen: eine neu angelegte Station
-        // bekaeme eine andere UUID, wuerde aber sonst auf diesen Phantom-Eintrag treffen.
+        // bekaeme eine andere UUID. Erst nach erfolgreichem Schreiben entfernen,
+        // damit ein Speicherfehler auch die letzte Auswahl unverändert lässt.
         if defaults.string(forKey: lastPlayedKey) == station.id.uuidString {
             defaults.removeObject(forKey: lastPlayedKey)
         }
-        saveStations()
     }
 
     func importStations(fromFile url: URL) throws {
@@ -231,6 +250,7 @@ final class StationStore: ObservableObject {
         guard list.count == demo.count else { return false }
         return zip(list, demo).allSatisfy { station, seed in
             station.name == seed.name && station.url == seed.url
+                && station.enabled == seed.enabled && station.favorite == seed.favorite
         }
     }
 
@@ -294,7 +314,8 @@ enum StationURL {
               let components = URLComponents(string: trimmed),
               let scheme = components.scheme?.lowercased(),
               ["http", "https"].contains(scheme),
-              let host = components.host, !host.isEmpty
+              let host = components.host, !host.isEmpty,
+              components.port.map({ (1...65535).contains($0) }) ?? true
         else { return false }
         return true
     }

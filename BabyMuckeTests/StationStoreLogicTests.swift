@@ -86,6 +86,31 @@ final class StationStoreLogicTests: XCTestCase {
         XCTAssertNotEqual(store.stations.map(\.name), StationStore.builtinDefaults.map(\.name))
     }
 
+    func testEditedLegacyFlagsArePreserved() throws {
+        let base = tempBase()
+        var demo = StationStore.builtinDefaults.map { $0.toStation() }
+        demo[0].enabled.toggle()
+        let json = String(decoding: try JSONEncoder().encode(demo), as: UTF8.self)
+        try writeStations(json, into: base)
+
+        let store = StationStore(directory: base)
+        XCTAssertEqual(store.stations, demo, "ein geänderter Aktiv-Status ist Nutzerdaten")
+    }
+
+    func testMissingIDsArePersistedOnce() throws {
+        let base = tempBase()
+        try writeStations(#"[{"name":"Eins","url":"http://eins.example"}]"#, into: base)
+
+        let first = StationStore(directory: base)
+        let firstID = try XCTUnwrap(first.stations.first?.id)
+        let second = StationStore(directory: base)
+        XCTAssertEqual(second.stations.first?.id, firstID)
+
+        let data = try Data(contentsOf: second.stationsURL)
+        let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        XCTAssertEqual(rows.first?["id"] as? String, firstID.uuidString)
+    }
+
     // MARK: - Wiedergabe-Auswahl
 
     func testDefaultStationSkipsDisabledFavorite() {
@@ -103,14 +128,14 @@ final class StationStoreLogicTests: XCTestCase {
         XCTAssertEqual(store.defaultStation?.id, enabled.id)
     }
 
-    func testDeleteCurrentStopsAndClearsWithoutActiveFallback() {
+    func testDeleteCurrentStopsAndClearsWithoutActiveFallback() throws {
         let store = StationStore(directory: tempBase())
         let deleted = Station(name: "Gelöscht", url: "http://invalid/deleted")
         store.stations = [deleted]
         let player = PlayerFake()
         player.currentStation = deleted
 
-        store.delete(deleted)
+        try store.delete(deleted)
         StationListSynchronizer.synchronize(store: store, player: player)
 
         XCTAssertEqual(player.stopAndClearCount, 1)
@@ -256,6 +281,26 @@ final class StationStoreLogicTests: XCTestCase {
         XCTAssertEqual(store.stations.map(\.name), ["Alt"])
     }
 
+    func testUpsertAndDeleteRollBackWhenWritingFails() throws {
+        let base = tempBase()
+        let suiteName = "BabyMuckeTests.write-failure.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        try writeStations(#"[{"name":"Alt","url":"http://alt.example"}]"#, into: base)
+        let store = StationStore(directory: base, defaults: defaults)
+        let original = try XCTUnwrap(store.stations.first)
+        store.markPlayed(original)
+
+        try FileManager.default.removeItem(at: store.stationsURL)
+        try FileManager.default.createDirectory(at: store.stationsURL, withIntermediateDirectories: true)
+
+        XCTAssertThrowsError(try store.upsert(Station(name: "Neu", url: "http://neu.example")))
+        XCTAssertEqual(store.stations, [original])
+        XCTAssertThrowsError(try store.delete(original))
+        XCTAssertEqual(store.stations, [original])
+        XCTAssertEqual(store.lastPlayed?.id, original.id)
+    }
+
     func testImportRejectsHostlessURLs() throws {
         let base = tempBase()
         let store = StationStore(directory: base)
@@ -274,5 +319,23 @@ final class StationStoreLogicTests: XCTestCase {
         XCTAssertFalse(StationURL.isPlayable("   "))
         XCTAssertTrue(StationURL.isPlayable("http://a.example/stream"))
         XCTAssertTrue(StationURL.isPlayable(" https://b.example:8000/live "))
+        XCTAssertFalse(StationURL.isPlayable("https://b.example:0/live"))
+        XCTAssertFalse(StationURL.isPlayable("https://b.example:65536/live"))
+        XCTAssertTrue(StationURL.isPlayable("https://b.example:65535/live"))
+    }
+
+    func testICYSessionRegistryRejectsLateResponsesAndCompletions() {
+        var received: [String] = []
+        var registry = ICYSessionRegistry()
+        registry.register(taskIdentifier: 1) { received.append("A:\($0)") }
+        registry.register(taskIdentifier: 2) { received.append("B:\($0)") }
+
+        XCTAssertNil(registry.handlerForResponse(taskIdentifier: 1))
+        registry.complete(taskIdentifier: 1)
+        registry.handlerForResponse(taskIdentifier: 2)?("Titel")
+        XCTAssertEqual(received, ["B:Titel"])
+
+        registry.complete(taskIdentifier: 2)
+        XCTAssertNil(registry.handlerForResponse(taskIdentifier: 2))
     }
 }

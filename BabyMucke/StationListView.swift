@@ -200,8 +200,12 @@ struct StationListView: View {
 
     private func saveDraft(_ draft: StationDraft) {
         let station = draft.station()
-        stationStore.upsert(station)
-        StationListSynchronizer.synchronize(store: stationStore, player: radioPlayer)
+        do {
+            try stationStore.upsert(station)
+            StationListSynchronizer.synchronize(store: stationStore, player: radioPlayer)
+        } catch {
+            alertMessage = error.localizedDescription
+        }
     }
 
     private func deleteDraft(_ draft: StationDraft) {
@@ -209,8 +213,12 @@ struct StationListView: View {
               let station = stationStore.stations.first(where: { $0.id == id })
         else { return }
 
-        stationStore.delete(station)
-        StationListSynchronizer.synchronize(store: stationStore, player: radioPlayer)
+        do {
+            try stationStore.delete(station)
+            StationListSynchronizer.synchronize(store: stationStore, player: radioPlayer)
+        } catch {
+            alertMessage = error.localizedDescription
+        }
     }
 }
 
