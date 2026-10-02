@@ -5,24 +5,24 @@ import Foundation
 struct ICYSessionRegistry {
     typealias Handler = (String) -> Void
 
-    private var activeTaskIdentifier: Int?
-    private var handlers: [Int: Handler] = [:]
+    private var activeTask: URLSessionTask?
+    private var handler: Handler?
 
-    mutating func register(taskIdentifier: Int, handler: @escaping Handler) {
-        activeTaskIdentifier = taskIdentifier
-        handlers[taskIdentifier] = handler
+    mutating func register(task: URLSessionTask, handler: @escaping Handler) {
+        activeTask = task
+        self.handler = handler
     }
 
-    mutating func handlerForResponse(taskIdentifier: Int) -> Handler? {
-        guard activeTaskIdentifier == taskIdentifier else { return nil }
-        return handlers[taskIdentifier]
+    func handlerForResponse(task: URLSessionTask) -> Handler? {
+        // taskIdentifier ist nur innerhalb einer URLSession eindeutig.
+        guard activeTask === task else { return nil }
+        return handler
     }
 
-    mutating func complete(taskIdentifier: Int) {
-        handlers.removeValue(forKey: taskIdentifier)
-        if activeTaskIdentifier == taskIdentifier {
-            activeTaskIdentifier = nil
-        }
+    mutating func complete(task: URLSessionTask) {
+        guard activeTask === task else { return }
+        activeTask = nil
+        handler = nil
     }
 }
 
@@ -79,10 +79,10 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         let t = s.dataTask(with: req)
         task = t
         // Die Registrierung muss fertig sein, bevor die Task eine Response
-        // liefern kann. Danach entscheidet ihre ID statt der Callback-Reihenfolge.
+        // liefern kann. Danach entscheidet ihre Identität statt der Callback-Reihenfolge.
         let registration = BlockOperation { [weak self] in
             self?.sessionRegistry.register(
-                taskIdentifier: t.taskIdentifier,
+                task: t,
                 handler: onTitle
             )
         }
@@ -107,7 +107,7 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         // Eine verspätete Response einer abgebrochenen Task darf weder den
         // neuen Handler übernehmen noch dessen Parser-Zustand überschreiben.
         guard let handler = sessionRegistry.handlerForResponse(
-            taskIdentifier: dataTask.taskIdentifier
+            task: dataTask
         ) else {
             completionHandler(.cancel)
             return
@@ -160,7 +160,7 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        sessionRegistry.complete(taskIdentifier: task.taskIdentifier)
+        sessionRegistry.complete(task: task)
         // Nur der Abschluss der AKTUELLEN Task darf den Parserzustand raeumen.
         // Alte und neue URLSession teilen sich diese serielle Queue, garantieren
         // aber keine sitzungsuebergreifende Reihenfolge: Der Abschluss der beim

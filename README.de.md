@@ -70,7 +70,7 @@ Beim ersten Start wird die Senderliste aus der gebündelten `BabyMucke/Resources
 
 ## Voraussetzungen
 
-iOS **17+**. Build mit Xcode 16+ auf macOS (der Simulator-Build funktioniert auch mit den Command Line Tools).
+iOS **17+**. Build mit Xcode 16+ auf macOS und installierter iOS-Simulator-Runtime.
 
 ---
 

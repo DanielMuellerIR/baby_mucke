@@ -10,7 +10,7 @@ Stand: 2026-08-20
 ## Aktueller Status
 
 - Git-Repo unter `~/git/baby_mucke` ist initialisiert, Branch `main`.
-- Aktuelle App-Version: **0.1.19**.
+- Aktuelle App-Version: **0.1.20**.
 - iOS-Projekt `BabyMucke.xcodeproj` existiert und baut fuer den iOS-Simulator.
 - Build-Befehl: `./scripts/build-simulator.sh` (Debug, Simulator).
 - `./build.sh` (Repo-Wurzel, Regel vom 2026-09-11): Release-Build per xcodebuild ohne
@@ -18,7 +18,7 @@ Stand: 2026-08-20
   Pfad zur `.app`; `--simulator` baut fuer den Simulator. `install.sh` und `release.sh`
   entfallen bewusst: iOS-App, kein `/Applications`, kein notarisiertes DMG — aufs Geraet
   geht es weiter ueber `scripts/build-device.sh`.
-- Unit-Test-Target `BabyMuckeTests` (62 Tests: reine Logik plus Verlauf-Pruning,
+- Unit-Test-Target `BabyMuckeTests` (74 Tests: reine Logik plus Verlauf-Pruning,
   Persistenz-Roundtrip und Sender-Store ueber injizierbaren Ordner) vorhanden;
   Lauf: `./scripts/run-tests.sh` (waehlt Simulator automatisch).
 - Audio-Engine fuer den MVP: **AVPlayer zuerst**.

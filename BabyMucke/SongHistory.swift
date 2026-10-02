@@ -52,6 +52,7 @@ struct SongEntry: Identifiable, Codable, Equatable, Sendable {
 final class SongHistory: ObservableObject {
     @Published private(set) var entries: [SongEntry] = []
 
+    private var persistenceError: Error?
     private let fileURL: URL
     private let maxEntries = 2000
     private let shortImmediate: TimeInterval = 5
@@ -148,10 +149,29 @@ final class SongHistory: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? Self.isoDecoder.decode([SongEntry].self, from: data)
-        else { return }
-        entries = decoded
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch CocoaError.fileReadNoSuchFile {
+            return
+        } catch {
+            persistenceError = error
+            Self.log.error("verlauf.json konnte nicht gelesen werden: \(error)")
+            return
+        }
+        do {
+            entries = try Self.isoDecoder.decode([SongEntry].self, from: data)
+        } catch {
+            Self.log.error("verlauf.json konnte nicht dekodiert werden: \(error)")
+            do {
+                try data.write(to: fileURL.appendingPathExtension("bak"), options: .atomic)
+            } catch {
+                // Ohne Sicherung bleiben neue Einträge nur im Speicher.
+                persistenceError = error
+                Self.log.error("verlauf.json bleibt unverändert, Backup fehlgeschlagen: \(error)")
+            }
+            return
+        }
         // Ein beim letzten Beenden/Absturz offen gebliebener Eintrag (end == nil)
         // wird hier mit dem aktuellen Zeitpunkt geschlossen. Das ist bewusst eine
         // Naeherung — die echte Endzeit ist unbekannt; "jetzt" haelt den Eintrag
@@ -162,6 +182,7 @@ final class SongHistory: ObservableObject {
     }
 
     private func save() {
+        guard persistenceError == nil else { return }
         do {
             let data = try Self.isoEncoder.encode(entries)
             try data.write(to: fileURL, options: .atomic)

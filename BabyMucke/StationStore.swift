@@ -12,6 +12,7 @@ final class StationStore: ObservableObject {
     let stationsURL: URL
 
     private let defaults: UserDefaults
+    private var persistenceError: Error?
     private let lastPlayedKey = "lastPlayedStationID"
 
     // `directory` ist standardmaessig der App-Support-Ordner und wird nur fuer
@@ -75,47 +76,47 @@ final class StationStore: ObservableObject {
     static let stationsDecoder = JSONDecoder()
 
     func loadStations() {
-        guard FileManager.default.fileExists(atPath: stationsURL.path) else {
+        persistenceError = nil
+        let data: Data
+        do {
+            data = try Data(contentsOf: stationsURL)
+        } catch CocoaError.fileReadNoSuchFile {
+            stations = seededStations()
+            saveStations()
+            return
+        } catch {
+            // Ohne lesbares Original darf kein späterer Schreibzugriff es ersetzen.
+            persistenceError = error
+            Self.log.error("stations.json konnte nicht gelesen werden: \(error)")
+            return
+        }
+
+        let list: [Station]
+        do {
+            list = try Self.stationsDecoder.decode([Station].self, from: data)
+        } catch {
+            Self.log.error("stations.json konnte nicht dekodiert werden: \(error)")
+            do {
+                try data.write(to: dir.appendingPathComponent("stations.json.bak"), options: .atomic)
+            } catch {
+                persistenceError = error
+                Self.log.error("stations.json bleibt unverändert, Backup fehlgeschlagen: \(error)")
+                return
+            }
             stations = seededStations()
             saveStations()
             return
         }
 
-        do {
-            let data = try Data(contentsOf: stationsURL)
-            let list = try Self.stationsDecoder.decode([Station].self, from: data)
-            // Fruehe Test-Builds haben eine kleine 4-Sender-Demoliste persistiert.
-            // Diese unberuehrte Demoliste ersetzen wir durch den gebuendelten Default,
-            // damit bestehende Beta-Installationen ebenfalls mit Daniels Senderliste starten.
-            // Sobald ein Nutzer die Liste bearbeitet hat, bleibt sie unangetastet.
-            if isLegacyDemoList(list) {
-                stations = seededStations()
-                saveStations()
-            } else {
-                if Self.needsIDMigration(data) {
-                    // Erst die einmalig erzeugten UUIDs speichern, dann den Zustand
-                    // veröffentlichen. So sieht ein Neustart dieselben Identitäten.
-                    try writeStations(list)
-                }
-                stations = list
-            }
-        } catch {
-            Self.log.error("stations.json konnte nicht geladen werden (\(error)), sichere Backup nach stations.json.bak")
-            let bakURL = dir.appendingPathComponent("stations.json.bak")
-            try? FileManager.default.removeItem(at: bakURL)
-            try? FileManager.default.copyItem(at: stationsURL, to: bakURL)
+        // Nur die unveränderte frühe Demoliste durch die gebündelten Sender ersetzen.
+        if isLegacyDemoList(list) {
             stations = seededStations()
-            // Die Seed-Liste MUSS die beschaedigte Datei ersetzen — anders als
-            // im Zweig fuer die fehlende Datei fehlte das bisher. Sonst bleibt
-            // die kaputte Datei aktiv, jeder Start wiederholt den Fehler und
-            // vergibt neue UUIDs; `lastPlayedStationID` passt danach zu keinem
-            // Sender mehr. Schlaegt auch das Schreiben fehl, ist das ein
-            // sichtbarer Fehler und keine stille Notlage.
-            do {
-                try writeStations()
-            } catch {
-                Self.log.error("Seed-Liste konnte die beschaedigte stations.json nicht ersetzen: \(error)")
-                assertionFailure("stations.json nicht ersetzbar: \(error)")
+            saveStations()
+        } else {
+            stations = list
+            if Self.needsIDMigration(data) {
+                // Ein Schreibfehler macht die erfolgreich geladene Liste nicht ungültig.
+                saveStations()
             }
         }
     }
@@ -124,6 +125,7 @@ final class StationStore: ObservableObject {
     // Puffer-Variante `saveStations()` schluckt ihn bewusst weiter, weil die
     // meisten Aufrufer nichts Besseres tun koennen als weiterzulaufen.
     private func writeStations(_ list: [Station]? = nil) throws {
+        if let persistenceError { throw persistenceError }
         let data = try Self.stationsEncoder.encode(list ?? stations)
         try data.write(to: stationsURL, options: .atomic)
     }
@@ -186,27 +188,15 @@ final class StationStore: ObservableObject {
         let imported = try Self.stationsDecoder.decode([Station].self, from: data)
         let normalized = try normalizedStations(imported)
 
-        // Vor dem Überschreiben bisherige Datei als stations.backup.json sichern
+        if let persistenceError { throw persistenceError }
+        // Ein fehlgeschlagenes Backup darf weder die alte Sicherung noch die Liste ersetzen.
         if FileManager.default.fileExists(atPath: stationsURL.path) {
             let backupURL = dir.appendingPathComponent("stations.backup.json")
-            try? FileManager.default.removeItem(at: backupURL)
-            try? FileManager.default.copyItem(at: stationsURL, to: backupURL)
+            try Data(contentsOf: stationsURL).write(to: backupURL, options: .atomic)
         }
 
-        // Erst schreiben, dann veroeffentlichen. Frueher lief es umgekehrt und
-        // `saveStations()` verschluckte den Schreibfehler: Der Import galt als
-        // erfolgreich, war nach dem naechsten App-Start aber weg — und der
-        // Player wurde zwischenzeitlich auf die nur fluechtige Liste
-        // synchronisiert. Bei einem Fehler bleibt der alte Stand stehen und
-        // der Fehler erreicht den bestehenden Alert.
-        let previous = stations
+        try writeStations(normalized)
         stations = normalized
-        do {
-            try writeStations()
-        } catch {
-            stations = previous
-            throw error
-        }
     }
 
     // MARK: - Seed

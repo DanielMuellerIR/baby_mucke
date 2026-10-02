@@ -111,6 +111,65 @@ final class StationStoreLogicTests: XCTestCase {
         XCTAssertEqual(rows.first?["id"] as? String, firstID.uuidString)
     }
 
+    func testIDMigrationWriteFailureKeepsLoadedStations() throws {
+        let base = tempBase()
+        let json = #"[{"name":"Eigener Sender","url":"https://own.example/live"}]"#
+        try writeStations(json, into: base)
+        let dir = base.appendingPathComponent("BabyMucke")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+
+        let store = StationStore(directory: base)
+        XCTAssertEqual(store.stations.map(\.name), ["Eigener Sender"])
+        XCTAssertEqual(try Data(contentsOf: store.stationsURL), Data(json.utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("stations.json.bak").path))
+    }
+
+    func testFailedRecoveryBackupBlocksLaterStationWrites() throws {
+        let base = tempBase()
+        let original = "[{broken station data"
+        try writeStations(original, into: base)
+        let backup = base.appendingPathComponent("BabyMucke/stations.json.bak")
+        try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: backup.appendingPathComponent("sentinel"))
+        let store = StationStore(directory: base)
+        try FileManager.default.removeItem(at: backup)
+        let station = Station(name: "Neu", url: "https://new.example")
+
+        XCTAssertThrowsError(try store.upsert(station))
+        XCTAssertThrowsError(try store.delete(station))
+        XCTAssertThrowsError(try importStations([station], into: store, from: base))
+        store.saveStations()
+        XCTAssertEqual(try Data(contentsOf: store.stationsURL), Data(original.utf8))
+    }
+
+    func testFailedStationReadBlocksLaterWrites() throws {
+        let base = tempBase()
+        let file = base.appendingPathComponent("BabyMucke/stations.json")
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let store = StationStore(directory: base)
+        try FileManager.default.removeItem(at: file)
+        let original = Data("later recovered data".utf8)
+        try original.write(to: file)
+
+        XCTAssertThrowsError(try store.upsert(Station(name: "Neu", url: "https://new.example")))
+        XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
+    func testImportBackupFailureKeepsOriginalStations() throws {
+        let base = tempBase()
+        let store = StationStore(directory: base)
+        let original = try Data(contentsOf: store.stationsURL)
+        let originalStations = store.stations
+        let backup = store.dir.appendingPathComponent("stations.backup.json")
+        try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: backup.appendingPathComponent("sentinel"))
+
+        XCTAssertThrowsError(try importStations([Station(name: "Neu", url: "https://new.example")], into: store, from: base))
+        XCTAssertEqual(store.stations, originalStations)
+        XCTAssertEqual(try Data(contentsOf: store.stationsURL), original)
+    }
+
     // MARK: - Wiedergabe-Auswahl
 
     func testDefaultStationSkipsDisabledFavorite() {
@@ -325,17 +384,26 @@ final class StationStoreLogicTests: XCTestCase {
     }
 
     func testICYSessionRegistryRejectsLateResponsesAndCompletions() {
+        let firstSession = URLSession(configuration: .ephemeral)
+        let secondSession = URLSession(configuration: .ephemeral)
+        defer {
+            firstSession.invalidateAndCancel()
+            secondSession.invalidateAndCancel()
+        }
+        let first = firstSession.dataTask(with: URL(string: "https://first.example")!)
+        let second = secondSession.dataTask(with: URL(string: "https://second.example")!)
+        XCTAssertEqual(first.taskIdentifier, second.taskIdentifier)
         var received: [String] = []
         var registry = ICYSessionRegistry()
-        registry.register(taskIdentifier: 1) { received.append("A:\($0)") }
-        registry.register(taskIdentifier: 2) { received.append("B:\($0)") }
+        registry.register(task: first) { received.append("A:\($0)") }
+        registry.register(task: second) { received.append("B:\($0)") }
 
-        XCTAssertNil(registry.handlerForResponse(taskIdentifier: 1))
-        registry.complete(taskIdentifier: 1)
-        registry.handlerForResponse(taskIdentifier: 2)?("Titel")
+        XCTAssertNil(registry.handlerForResponse(task: first))
+        registry.complete(task: first)
+        registry.handlerForResponse(task: second)?("Titel")
         XCTAssertEqual(received, ["B:Titel"])
 
-        registry.complete(taskIdentifier: 2)
-        XCTAssertNil(registry.handlerForResponse(taskIdentifier: 2))
+        registry.complete(task: second)
+        XCTAssertNil(registry.handlerForResponse(task: second))
     }
 }

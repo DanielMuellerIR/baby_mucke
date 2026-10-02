@@ -111,4 +111,53 @@ final class SongHistoryPruningTests: XCTestCase {
         h.clear()
         XCTAssertTrue(h.entries.isEmpty)
     }
+
+    func testUnreadableHistoryIsPreservedBeforeRecordingNewSongs() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bm-test-\(UUID().uuidString)", isDirectory: true)
+        tempDirs.append(dir)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let original = Data("[{\"raw\":\"recoverable title\"}".utf8)
+        try original.write(to: dir.appendingPathComponent("verlauf.json"))
+
+        let history = SongHistory(directory: dir)
+        history.note(station: "S", raw: "Neuer Titel", at: t0)
+
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("verlauf.json.bak")), original)
+        XCTAssertEqual(SongHistory(directory: dir).entries.map(\.raw), ["Neuer Titel"])
+    }
+    func testFailedHistoryBackupBlocksLaterWrites() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bm-test-\(UUID().uuidString)", isDirectory: true)
+        tempDirs.append(dir)
+        let backup = dir.appendingPathComponent("verlauf.json.bak")
+        try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: backup.appendingPathComponent("sentinel"))
+        let original = Data("[{broken history data".utf8)
+        let file = dir.appendingPathComponent("verlauf.json")
+        try original.write(to: file)
+        let history = SongHistory(directory: dir)
+        try FileManager.default.removeItem(at: backup)
+
+        history.note(station: "S", raw: "Neuer Titel", at: t0)
+        history.closeCurrent(at: t0.addingTimeInterval(30))
+        history.clear()
+        XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
+    func testFailedHistoryReadBlocksLaterWrites() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bm-test-\(UUID().uuidString)", isDirectory: true)
+        tempDirs.append(dir)
+        let file = dir.appendingPathComponent("verlauf.json")
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let history = SongHistory(directory: dir)
+        try FileManager.default.removeItem(at: file)
+        let original = Data("later recovered data".utf8)
+        try original.write(to: file)
+
+        history.note(station: "S", raw: "Neuer Titel", at: t0)
+        XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
 }

@@ -198,27 +198,18 @@ struct StationListView: View {
         }
     }
 
-    private func saveDraft(_ draft: StationDraft) {
-        let station = draft.station()
-        do {
-            try stationStore.upsert(station)
-            StationListSynchronizer.synchronize(store: stationStore, player: radioPlayer)
-        } catch {
-            alertMessage = error.localizedDescription
-        }
+    private func saveDraft(_ draft: StationDraft) throws {
+        try stationStore.upsert(draft.station())
+        StationListSynchronizer.synchronize(store: stationStore, player: radioPlayer)
     }
 
-    private func deleteDraft(_ draft: StationDraft) {
+    private func deleteDraft(_ draft: StationDraft) throws {
         guard let id = draft.originalID,
               let station = stationStore.stations.first(where: { $0.id == id })
         else { return }
 
-        do {
-            try stationStore.delete(station)
-            StationListSynchronizer.synchronize(store: stationStore, player: radioPlayer)
-        } catch {
-            alertMessage = error.localizedDescription
-        }
+        try stationStore.delete(station)
+        StationListSynchronizer.synchronize(store: stationStore, player: radioPlayer)
     }
 }
 
@@ -316,11 +307,12 @@ private struct StationDraft: Identifiable {
 private struct StationEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: StationDraft
+    @State private var errorMessage: String?
 
-    var onSave: (StationDraft) -> Void
-    var onDelete: ((StationDraft) -> Void)?
+    var onSave: (StationDraft) throws -> Void
+    var onDelete: ((StationDraft) throws -> Void)?
 
-    init(draft: StationDraft, onSave: @escaping (StationDraft) -> Void, onDelete: ((StationDraft) -> Void)?) {
+    init(draft: StationDraft, onSave: @escaping (StationDraft) throws -> Void, onDelete: ((StationDraft) throws -> Void)?) {
         _draft = State(initialValue: draft)
         self.onSave = onSave
         self.onDelete = onDelete
@@ -352,8 +344,7 @@ private struct StationEditSheet: View {
                 if let onDelete {
                     Section {
                         Button(role: .destructive) {
-                            onDelete(draft)
-                            dismiss()
+                            perform { try onDelete(draft) }
                         } label: {
                             Label("Löschen", systemImage: "trash")
                         }
@@ -372,14 +363,30 @@ private struct StationEditSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Sichern") {
-                        onSave(draft)
-                        dismiss()
+                        perform { try onSave(draft) }
                     }
                     .disabled(!draft.canSave)
                 }
             }
         }
         .tint(BlackMidiStyle.cyan)
+        .alert("Senderliste", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private func perform(_ action: () throws -> Void) {
+        do {
+            try action()
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 

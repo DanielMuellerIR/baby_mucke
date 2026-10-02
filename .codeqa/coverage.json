@@ -1,0 +1,103 @@
+{
+  "format": "time-bounded-review-v1",
+  "review_date": "2026-10-02",
+  "basis_commit": "69c7aaa9a3e1bce56f40fa16ff5692a270ee155b",
+  "version": "0.1.20",
+  "budget": {
+    "unit": "minutes",
+    "limit": 30
+  },
+  "report": "docs/reviews/2026-10-02.md",
+  "architecture": {
+    "paradigm": "SwiftUI mit beobachtbaren Stores und Player-Fassade",
+    "fit": "passt",
+    "recommendation": "Bestehende Grenzen beibehalten; kein Architekturwechsel."
+  },
+  "areas": {
+    "playback": {
+      "status": "reviewed",
+      "review": "full-source",
+      "diff_review": "completed",
+      "paths": [
+        "BabyMucke/RadioPlayer.swift",
+        "BabyMucke/ICYMetadataReader.swift",
+        "BabyMucke/PlaylistResolver.swift",
+        "BabyMuckeTests/PlaylistResolverTests.swift"
+      ],
+      "sha256": "caca515bb326711df41ec76a5bdc624cb7769f32b3fa15ab6eba899ad1faed64"
+    },
+    "data": {
+      "status": "reviewed",
+      "review": "full-source",
+      "diff_review": "completed",
+      "paths": [
+        "BabyMucke/Models.swift",
+        "BabyMucke/StationStore.swift",
+        "BabyMucke/SongHistory.swift",
+        "BabyMucke/MusicLinks.swift",
+        "BabyMucke/Resources/seed-stations.json",
+        "BabyMuckeTests/StationDecodingTests.swift",
+        "BabyMuckeTests/StationStoreLogicTests.swift",
+        "BabyMuckeTests/SongHistoryPruningTests.swift",
+        "BabyMuckeTests/SongEntrySplitTests.swift",
+        "BabyMuckeTests/MusicLinksTests.swift"
+      ],
+      "sha256": "42ed587c4a1f680093e73c6b4e9c8dc256bf4b06c3b5831e9783b97d0a583bb0"
+    },
+    "ui": {
+      "status": "reviewed",
+      "review": "full-source",
+      "diff_review": "completed",
+      "paths": [
+        "BabyMucke/BabyMuckeApp.swift",
+        "BabyMucke/BlackMidiStyle.swift",
+        "BabyMucke/ContentView.swift",
+        "BabyMucke/HistoryView.swift",
+        "BabyMucke/PlayerBar.swift",
+        "BabyMucke/SettingsView.swift",
+        "BabyMucke/StationListView.swift",
+        "BabyMucke/Localizable.xcstrings",
+        "BabyMuckeTests/ColorHexTests.swift"
+      ],
+      "sha256": "026efd34babfac203bfd7bd5aea04e1debe28d28717d5db6043a3eb953bb6efd"
+    },
+    "project": {
+      "status": "reviewed",
+      "review": "full-source",
+      "diff_review": "completed",
+      "paths": [
+        "build.sh",
+        "scripts/build-device.sh",
+        "scripts/build-simulator.sh",
+        "scripts/run-tests.sh",
+        "BabyMucke/Info.plist",
+        "BabyMucke.xcodeproj/project.pbxproj",
+        "BabyMucke.xcodeproj/xcshareddata/xcschemes/BabyMucke.xcscheme",
+        "icons/make-banner.swift",
+        "README.md",
+        "README.de.md",
+        "VERSION",
+        ".gitignore",
+        ".env.example",
+        "BabyMucke/Assets.xcassets/AccentColor.colorset/Contents.json",
+        "BabyMucke/Assets.xcassets/AppIcon.appiconset/Contents.json",
+        "BabyMucke/Assets.xcassets/BlackMidiBackground.imageset/Contents.json",
+        "BabyMucke/Assets.xcassets/Contents.json"
+      ],
+      "sha256": "431000ec65f1b40f9cc6ae306f0b5da391090c0043fa28839f4b499d4e79b150"
+    }
+  },
+  "verification": {
+    "unit_and_integration_tests": 74,
+    "ui_tests": 1,
+    "simulator": "iPhone 15 Pro / iOS 17.5",
+    "release_simulator_build": "passed",
+    "shell_plist_json_checks": "passed",
+    "physical_device_test": "not-run"
+  },
+  "exclusions": {
+    "binary_images": "Kein Quellcode; keine Asset-Änderung.",
+    "generated_builds": "Nicht Bestandteil des Quellreviews.",
+    "AGENTS.md / CLAUDE.md / LICENSE": "Anweisungen und Lizenz gelesen, keine ausführbare Logik."
+  }
+}

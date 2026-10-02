@@ -70,7 +70,7 @@ On first launch the station list is seeded from the bundled `BabyMucke/Resources
 
 ## Requirements
 
-iOS **17+**. Build with Xcode 16+ on macOS (the simulator build also works with the Command Line Tools).
+iOS **17+**. Build with Xcode 16+ on macOS and an installed iOS Simulator runtime.
 
 ---
 
