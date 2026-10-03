@@ -92,7 +92,7 @@ final class RadioPlayer: ObservableObject {
         #if DEBUG
         PlayerDiagnostics.logMemory("play '\(station.name)'")
         #endif
-        teardownPlayback(closeHistory: true, clearSelection: false)
+        teardownPlayback(clearSelection: false)
 
         currentStation = station
         nowPlayingTitle = ""
@@ -133,7 +133,7 @@ final class RadioPlayer: ObservableObject {
         #if DEBUG
         PlayerDiagnostics.logMemory("stop")
         #endif
-        teardownPlayback(closeHistory: true, clearSelection: false)
+        teardownPlayback(clearSelection: false)
         setStatus("Gestoppt")
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         // Audio-Session freigeben, damit andere Apps (Musik, Podcasts) nach dem
@@ -150,7 +150,7 @@ final class RadioPlayer: ObservableObject {
         #if DEBUG
         PlayerDiagnostics.logMemory("stopAndClearSelection")
         #endif
-        teardownPlayback(closeHistory: true, clearSelection: true)
+        teardownPlayback(clearSelection: true)
         setStatus("Bereit")
         refreshNowPlayingCenter()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -219,7 +219,7 @@ final class RadioPlayer: ObservableObject {
         case .readyToPlay:
             if !isPlaying { setStatus("Puffert ...") }
         case .failed:
-            teardownPlayback(closeHistory: true, clearSelection: false)
+            teardownPlayback(clearSelection: false)
             setStatus("Fehler: Stream nicht abspielbar", isError: true)
         case .unknown:
             break
@@ -242,7 +242,7 @@ final class RadioPlayer: ObservableObject {
             }
         case .paused:
             if isPlaying {
-                teardownPlayback(closeHistory: true, clearSelection: false)
+                teardownPlayback(clearSelection: false)
                 setStatus("Pausiert")
             }
         @unknown default:
@@ -288,7 +288,7 @@ final class RadioPlayer: ObservableObject {
         refreshNowPlayingCenter()
     }
 
-    private func teardownPlayback(closeHistory: Bool = true, clearSelection: Bool = false) {
+    private func teardownPlayback(clearSelection: Bool = false) {
         playGeneration &+= 1
         resolveTask?.cancel()
         resolveTask = nil
@@ -303,9 +303,7 @@ final class RadioPlayer: ObservableObject {
         player?.replaceCurrentItem(with: nil)
         player = nil
 
-        if closeHistory {
-            history.closeCurrent()
-        }
+        history.closeCurrent()
         if clearSelection {
             currentStation = nil
             nowPlayingTitle = ""

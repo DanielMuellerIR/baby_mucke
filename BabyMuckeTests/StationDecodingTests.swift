@@ -55,4 +55,22 @@ final class StationDecodingTests: XCTestCase {
         XCTAssertEqual(station.url, "http://seed/stream")
         XCTAssertTrue(station.enabled)
     }
+    func testICYDecodesLatin1WithoutMistakingUmlautsForJapanese() throws {
+        for title in ["Die Ärzte - Männer sind Schweine", "Größe für Mädchen"] {
+            let bytes = try XCTUnwrap(title.data(using: .isoLatin1))
+            XCTAssertEqual(ICYMetadataReader.decodeICY(Array(bytes)), title)
+        }
+    }
+
+    func testICYDecodesCyrillicAndJapaneseFixtures() throws {
+        for (title, encoding) in [("Кино - Группа крови", CFStringEncodings.windowsCyrillic),
+                                  ("坂本龍一 - 戦場のメリークリスマス", CFStringEncodings.dosJapanese)] {
+            let nsEncoding = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(encoding.rawValue))
+            let bytes = try XCTUnwrap(title.data(using: String.Encoding(rawValue: nsEncoding)))
+            XCTAssertEqual(ICYMetadataReader.decodeICY(Array(bytes)), title)
+        }
+        let short = [UInt8](arrayLiteral: 0x93, 0x8C, 0x8B, 0x9E)
+        XCTAssertEqual(ICYMetadataReader.decodeICY(short, charset: "Shift_JIS"), "東京")
+    }
+
 }

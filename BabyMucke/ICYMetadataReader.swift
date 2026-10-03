@@ -55,6 +55,7 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
     // Titel lief dann durch dessen Generationspruefung und erschien unter dem
     // falschen Sender (auch in verlauf.json). Jetzt haengt der Handler am
     // Parser-Zustand und wird zusammen mit `currentTask` gesetzt und geraeumt.
+    private var metadataCharset: String?
     private var currentHandler: ((String) -> Void)?
     private var sessionRegistry = ICYSessionRegistry()
     private var metaint = 0
@@ -122,6 +123,7 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         lastTitle = ""
 
         let http = response as? HTTPURLResponse
+        metadataCharset = http?.value(forHTTPHeaderField: "icy-charset") ?? response.textEncodingName
         if let v = http?.value(forHTTPHeaderField: "icy-metaint") ?? http?.value(forHTTPHeaderField: "Icy-MetaInt"),
            let n = Int(v), n > 0 {
             metaint = n
@@ -185,7 +187,7 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         let titleStart = s + startMarker.count
         guard let e = indexOf(endMarker, in: bytes, from: titleStart) else { return }
         let titleBytes = Array(bytes[titleStart..<e])
-        let title = decodeICY(titleBytes).trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = Self.decodeICY(titleBytes, charset: metadataCharset).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, title != lastTitle else { return }
         lastTitle = title
         // Handler SOFORT auf der Delegate-Queue aufloesen, nicht erst im
@@ -197,9 +199,15 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
 
     // Viele Sender schicken keine UTF-8-Titel. Die Reihenfolge ist wichtig:
     // Latin-1 akzeptiert jedes Byte und muss deshalb letzter echter Fallback sein.
-    private func decodeICY(_ bytes: [UInt8]) -> String {
+    static func decodeICY(_ bytes: [UInt8], charset: String? = nil) -> String {
         let data = Data(bytes)
-        // codereview-ok: Replacement-Zeichen-Check ist bereits da — bei U+FFFD faellt der Code korrekt weiter zu Windows-1251/CP932/ISO-Latin-1 (2026-07-01)
+        if let charset {
+            let encoding = CFStringConvertIANACharSetNameToEncoding(charset as CFString)
+            if encoding != kCFStringEncodingInvalidId,
+               let title = String(data: data, encoding: String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(encoding))) {
+                return title
+            }
+        }
         if let u = String(data: data, encoding: .utf8), !u.contains("\u{FFFD}") {
             return u
         }
@@ -212,13 +220,13 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         }
         let cp932 = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosJapanese.rawValue))
         if let sj = String(data: data, encoding: String.Encoding(rawValue: cp932)),
-           sj.unicodeScalars.contains(where: { isJapaneseScalar($0.value) }) {
+           hasJapaneseRun(sj) {
             return sj
         }
         return String(data: data, encoding: .isoLatin1) ?? ""
     }
 
-    private func looksLikeWindows1251(_ bytes: [UInt8]) -> Bool {
+    private static func looksLikeWindows1251(_ bytes: [UInt8]) -> Bool {
         var run = 0
         for b in bytes {
             if b >= 0xC0 || b == 0xA8 || b == 0xB8 {
@@ -231,10 +239,17 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         return false
     }
 
-    private func isJapaneseScalar(_ v: UInt32) -> Bool {
-        return (0x3040...0x30FF).contains(v)
-            || (0xFF61...0xFF9F).contains(v)
-            || (0x4E00...0x9FFF).contains(v)
+    // Einzelne Latin-1-Umlaute sind auch gültige CP932-Bytes. Nur eine Folge
+    // voller japanischer Zeichen liefert hier ausreichend Evidenz für CP932.
+    private static func hasJapaneseRun(_ text: String) -> Bool {
+        var run = 0
+        for scalar in text.unicodeScalars {
+            if (0x3040...0x30FF).contains(scalar.value) || (0x4E00...0x9FFF).contains(scalar.value) {
+                run += 1
+                if run >= 3 { return true }
+            } else { run = 0 }
+        }
+        return false
     }
 
     private func indexOf(_ needle: [UInt8], in haystack: [UInt8], from: Int = 0) -> Int? {

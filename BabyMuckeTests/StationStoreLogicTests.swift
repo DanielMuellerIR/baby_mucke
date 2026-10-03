@@ -29,6 +29,30 @@ final class StationStoreLogicTests: XCTestCase {
         }
     }
 
+    func testLoadedDuplicateIDsArePersistedAndEditedIndependently() throws {
+        let base = tempBase()
+        let id = UUID().uuidString
+        try writeStations(#"[{"id":"\#(id)","name":"A","url":"https://a.example"},{"id":"\#(id)","name":"B","url":"https://b.example"}]"#, into: base)
+        let store = StationStore(directory: base)
+        XCTAssertEqual(store.stations.count, 2)
+        XCTAssertNotEqual(store.stations[0].id, store.stations[1].id)
+        let ids = store.stations.map(\.id)
+        let reloaded = StationStore(directory: base)
+        XCTAssertEqual(reloaded.stations.map(\.id), ids)
+        var second = reloaded.stations[1]
+        second.name = "Edited"
+        try reloaded.upsert(second)
+        XCTAssertEqual(reloaded.stations.map(\.name), ["A", "Edited"])
+        try reloaded.delete(reloaded.stations[0])
+        XCTAssertEqual(reloaded.stations.map(\.id), [second.id])
+    }
+
+    func testLoadingEmptyStationListDoesNotRestoreSeeds() throws {
+        let base = tempBase()
+        try writeStations("[]", into: base)
+        XCTAssertTrue(StationStore(directory: base).stations.isEmpty)
+    }
+
     private var tempDirs: [URL] = []
 
     override func tearDown() {

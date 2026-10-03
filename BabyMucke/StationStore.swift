@@ -113,8 +113,17 @@ final class StationStore: ObservableObject {
             stations = seededStations()
             saveStations()
         } else {
-            stations = list
-            if Self.needsIDMigration(data) {
+            var occupied = Set(list.map(\.id))
+            var seen = Set<UUID>()
+            stations = list.map { station in
+                var station = station
+                if !seen.insert(station.id).inserted {
+                    repeat { station.id = UUID() } while occupied.contains(station.id)
+                    occupied.insert(station.id)
+                }
+                return station
+            }
+            if stations.map(\.id) != list.map(\.id) || Self.needsIDMigration(data) {
                 // Ein Schreibfehler macht die erfolgreich geladene Liste nicht ungültig.
                 saveStations()
             }

@@ -127,6 +127,27 @@ final class PlaylistResolverTests: XCTestCase {
         XCTAssertEqual(resolved?.absoluteString, "https://cdn.example/radio/live.mp3")
     }
 
+    func testResolverPreservesHLSAndRejectsNonPlaylistResponses() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PlaylistResponseProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        for path in ["hls.m3u", "mime.m3u", "error.m3u", "message.m3u", "archive.m3u/live.wav"] {
+            let raw = "https://origin.example/" + path
+            let result = await PlaylistResolver.resolve(raw, session: session)
+            XCTAssertEqual(result?.absoluteString, raw, path)
+        }
+    }
+
+    func testResolverFollowsASXEntryReference() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PlaylistResponseProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let result = await PlaylistResolver.resolve("https://origin.example/outer.asx", session: session)
+        XCTAssertEqual(result?.absoluteString, "https://origin.example/live.mp3")
+    }
+
 }
 
 private final class PlaylistResponseProtocol: URLProtocol {
@@ -134,10 +155,27 @@ private final class PlaylistResponseProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let response = HTTPURLResponse(url: URL(string: "https://cdn.example/radio/lists/current.m3u")!,
-                                       statusCode: 200, httpVersion: nil, headerFields: nil)!
+        let path = request.url!.path
+        let body: String
+        var mime = "text/plain"
+        var status = 200
+        var finalURL = request.url!
+        switch path {
+        case "/mime.m3u": body = "#EXTM3U\n100.ts"; mime = "application/vnd.apple.mpegurl"
+        case "/hls.m3u": body = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n100.ts\n101.ts"
+        case "/outer.asx": body = "<ASX><ENTRYREF HREF='inner.asx'/></ASX>"
+        case "/inner.asx": body = "<ASX><ENTRY><REF HREF='live.mp3'/></ENTRY></ASX>"
+        case "/error.m3u": body = "https://wrong.example/live.mp3"; status = 503
+        case "/message.m3u": body = "Service unavailable"
+        case "/archive.m3u/live.wav": body = "RIFFbinarydata"; mime = "audio/wav"
+        default:
+            body = "#EXTM3U\n../live.mp3"
+            finalURL = URL(string: "https://cdn.example/radio/lists/current.m3u")!
+        }
+        let response = HTTPURLResponse(url: finalURL, statusCode: status, httpVersion: nil,
+                                       headerFields: ["Content-Type": mime])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data("#EXTM3U\n../live.mp3".utf8))
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 
