@@ -105,6 +105,11 @@ Stand nach On-Device-Test (2026-07-08, echtes iPhone):
   - Apple-Music- und Spotify-Aktionen nicht pro Verlaufseintrag wiederholen.
   - Ein Verlaufseintrag wird markiert; eine gemeinsame Aktionsleiste zeigt Apple Music, Spotify
     und Loeschen.
+  - Das obere Verlaufsmenue nutzt wie in der Mac-App das Optionssymbol (`ellipsis.circle`)
+    und loescht zeitgestempelte Verlaufseintraege nach Zeitraum oder vollstaendig; der
+    Papierkorb in der unteren Aktionsleiste bleibt eindeutig fuer den ausgewaehlten
+    Einzeleintrag. Anders als in der Mac-App betrifft das Loeschen auf iOS ausschliesslich
+    Verlaufseintraege, da es keine Aufnahmen gibt.
   - Buttons sollen visuell wie in der Mac-App wirken (Icon + kurze Beschriftung, dezenter Toolbar-Stil).
   - Native Swipe-Actions koennen spaeter zusaetzlich kommen, verbrauchen aber nicht dauerhaft Platz.
 - Senderdaten:
@@ -158,6 +163,12 @@ Stand nach On-Device-Test (2026-07-08, echtes iPhone):
   (Vorbis/Opus comment), die der Reader nicht dekodiert. Kein Bug, sondern
   Container-Grenze. Ein Titel-Feed fuer Ogg wuerde einen eigenen Ogg-Page-/
   Comment-Parser brauchen (bewusst spaeter, siehe unten).
+- **Seed-Senderliste aus der Mac-App und Simulator-Cache.** Beim Uebernehmen der
+  Standard-Senderliste aus `../mucke_baby` ausschliesslich die oeffentliche Vorlage
+  `Resources/seed-stations.example.json` verwenden, niemals die lokal gitignorierte
+  persoenliche `seed-stations.json`. Nach einem Seed-Tausch den Simulator-Build mit
+  frischen App-Daten neu installieren, da eine vorhandene `stations.json` im
+  App-Support den neuen Bundle-Seed verdeckt.
 
 ## Bewusst spaeter
 
