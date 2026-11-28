@@ -91,26 +91,27 @@ final class SongHistory: ObservableObject {
            last.station == station, last.raw == text {
             return
         }
-        closeCurrent(at: date)
+        finishCurrent(at: date, pruningBelow: shortImmediate)
         let (artist, title) = SongEntry.split(text)
-        entries.append(SongEntry(station: station, raw: text,
-                                 artist: artist, title: title, start: date))
+        let entry = SongEntry(station: station, raw: text, artist: artist, title: title, start: date)
+        appendOrExtend(entry, in: &entries)
         if entries.count > maxEntries { entries.removeFirst(entries.count - maxEntries) }
         save()
     }
 
     func closeCurrent(at date: Date = Date()) {
+        if finishCurrent(at: date, pruningBelow: shortImmediate) { save() }
+    }
+
+    @discardableResult
+    private func finishCurrent(at date: Date, pruningBelow maxSeconds: TimeInterval) -> Bool {
         var changed = false
         if let i = entries.indices.last, entries[i].end == nil {
             entries[i].end = date
             changed = true
         }
-        if removeShort(shortImmediate) { changed = true }
-        if changed { save() }
-    }
-
-    func pruneOnLaunch() {
-        if removeShort(shortLaunchQuit) { save() }
+        if removeShort(maxSeconds) { changed = true }
+        return changed
     }
 
     func clear() {
@@ -138,14 +139,35 @@ final class SongHistory: ObservableObject {
         save()
     }
 
-    @discardableResult
     private func removeShort(_ maxSeconds: TimeInterval) -> Bool {
         let before = entries.count
         entries.removeAll { e in
             guard let end = e.end else { return false }
             return end.timeIntervalSince(e.start) < maxSeconds
         }
-        return entries.count != before
+        guard entries.count != before else { return false }
+        mergeAdjacentEntries()
+        return true
+    }
+
+    private func appendOrExtend(_ entry: SongEntry, in history: inout [SongEntry]) {
+        if let last = history.last, let end = last.end, last.station == entry.station, last.raw == entry.raw,
+           (end...end.addingTimeInterval(shortLaunchQuit)).contains(entry.start) {
+            // Die Lücke kann von einem bereits entfernten kurzen Titelfragment stammen.
+            history[history.count - 1].end = entry.end
+        } else {
+            history.append(entry)
+        }
+    }
+
+    @discardableResult
+    private func mergeAdjacentEntries() -> Bool {
+        var merged: [SongEntry] = []
+        merged.reserveCapacity(entries.count)
+        for entry in entries { appendOrExtend(entry, in: &merged) }
+        guard merged.count < entries.count else { return false }
+        entries = merged
+        return true
     }
 
     private func load() {
@@ -177,8 +199,9 @@ final class SongHistory: ObservableObject {
         // Naeherung — die echte Endzeit ist unbekannt; "jetzt" haelt den Eintrag
         // aber konsistent (geschlossen) und macht ihn regulaer prune-bar, statt
         // ihn dauerhaft als "laeuft noch" zu fuehren.
-        closeCurrent()
-        pruneOnLaunch()
+        let merged = mergeAdjacentEntries()
+        let closedOrPruned = finishCurrent(at: Date(), pruningBelow: shortLaunchQuit)
+        if merged || closedOrPruned { save() }
     }
 
     private func save() {

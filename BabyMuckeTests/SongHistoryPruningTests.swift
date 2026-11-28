@@ -76,6 +76,51 @@ final class SongHistoryPruningTests: XCTestCase {
         XCTAssertEqual(h.entries.count, 1)
     }
 
+    func testShortTitleFragmentDoesNotSplitThePreviousSong() {
+        let h = freshHistory()
+        h.note(station: "DLF", raw: "Nachrichten", at: t0)
+        let firstID = h.entries.first?.id
+        h.note(station: "DLF", raw: "Jingle", at: t0.addingTimeInterval(30))
+        h.note(station: "DLF", raw: "Nachrichten", at: t0.addingTimeInterval(33))
+        h.closeCurrent(at: t0.addingTimeInterval(60))
+
+        XCTAssertEqual(h.entries.count, 1)
+        XCTAssertEqual(h.entries.first?.id, firstID)
+        XCTAssertEqual(h.entries.first?.start, t0)
+        XCTAssertEqual(h.entries.first?.end, t0.addingTimeInterval(60))
+    }
+
+    func testLoadConsolidatesOldFragmentsAndKeepsSeparateListens() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bm-test-\(UUID().uuidString)", isDirectory: true)
+        tempDirs.append(dir)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func entry(_ station: String, _ raw: String, _ start: TimeInterval, _ end: TimeInterval) -> SongEntry {
+            SongEntry(station: station, raw: raw, start: t0.addingTimeInterval(start), end: t0.addingTimeInterval(end))
+        }
+        let first = entry("DLF", "Nachrichten", 0, 12)
+        let firstContinued = entry("DLF", "Nachrichten", 13, 39)
+        let jingle = entry("DLF", "Jingle", 39, 49)
+        let third = entry("DLF", "Nachrichten", 49, 80)
+        let laterListen = entry("DLF", "Nachrichten", 150, 180)
+        let otherStation = entry("WDR", "Nachrichten", 180, 210)
+        let differentTitle = entry("WDR", "Wetter", 210, 240)
+        let repeatedLater = entry("WDR", "Nachrichten", 240, 270)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let file = dir.appendingPathComponent("verlauf.json")
+        try encoder.encode([first, firstContinued, jingle, third, laterListen, otherStation, differentTitle, repeatedLater])
+            .write(to: file)
+
+        var merged = first
+        merged.end = third.end
+        let expected = [merged, laterListen, otherStation, differentTitle, repeatedLater]
+        XCTAssertEqual(SongHistory(directory: dir).entries, expected)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        XCTAssertEqual(try decoder.decode([SongEntry].self, from: Data(contentsOf: file)), expected)
+    }
+
     func testShortFragmentRemovedWhenNextSongStarts() {
         let h = freshHistory()
         h.note(station: "S", raw: "Kurz", at: t0)
