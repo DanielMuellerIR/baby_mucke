@@ -123,7 +123,7 @@ final class ICYMetadataReader: NSObject, URLSessionDataDelegate {
         lastTitle = ""
 
         let http = response as? HTTPURLResponse
-        metadataCharset = http?.value(forHTTPHeaderField: "icy-charset") ?? response.textEncodingName
+        metadataCharset = http?.value(forHTTPHeaderField: "icy-charset")
         if let v = http?.value(forHTTPHeaderField: "icy-metaint") ?? http?.value(forHTTPHeaderField: "Icy-MetaInt"),
            let n = Int(v), n > 0 {
             metaint = n

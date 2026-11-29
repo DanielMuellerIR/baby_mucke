@@ -47,6 +47,22 @@ final class StationStoreLogicTests: XCTestCase {
         XCTAssertEqual(reloaded.stations.map(\.id), [second.id])
     }
 
+    func testDuplicateMigrationKeepsLastPlayedEnabledStation() throws {
+        let base = tempBase()
+        let suiteName = "bm-store-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let id = UUID()
+        let store = StationStore(directory: base, defaults: defaults)
+        store.markPlayed(Station(id: id, name: "B", url: "https://b.example"))
+        try writeStations(#"[{"id":"\#(id)","name":"A","url":"https://a.example","enabled":false},{"id":"\#(id)","name":"B","url":"https://b.example"}]"#, into: base)
+        store.loadStations()
+        XCTAssertEqual(store.lastPlayed?.name, "B")
+        XCTAssertEqual(store.stations.last?.id, id)
+        XCTAssertNotEqual(store.stations.first?.id, id)
+        XCTAssertEqual(StationStore(directory: base, defaults: defaults).lastPlayed?.name, "B")
+    }
+
     func testLoadingEmptyStationListDoesNotRestoreSeeds() throws {
         let base = tempBase()
         try writeStations("[]", into: base)

@@ -36,11 +36,14 @@ final class StationStore: ObservableObject {
     }
 
     var lastPlayed: Station? {
-        guard let raw = defaults.string(forKey: lastPlayedKey),
-              let id = UUID(uuidString: raw) else { return nil }
         // Deaktivierte Sender nicht zurueckgeben — ein zwischenzeitlich
         // deaktivierter Sender soll beim App-Start nicht als "aktiver Sender" gelten.
-        return stations.first { $0.id == id && $0.enabled }
+        return lastPlayedIndex(in: stations).map { stations[$0] }
+    }
+
+    private func lastPlayedIndex(in list: [Station]) -> Int? {
+        guard let raw = defaults.string(forKey: lastPlayedKey), let id = UUID(uuidString: raw) else { return nil }
+        return list.firstIndex { $0.id == id && $0.enabled }
     }
 
     // Der Sender, mit dem die Wiedergabe starten soll, wenn gerade keiner aktiv
@@ -113,16 +116,7 @@ final class StationStore: ObservableObject {
             stations = seededStations()
             saveStations()
         } else {
-            var occupied = Set(list.map(\.id))
-            var seen = Set<UUID>()
-            stations = list.map { station in
-                var station = station
-                if !seen.insert(station.id).inserted {
-                    repeat { station.id = UUID() } while occupied.contains(station.id)
-                    occupied.insert(station.id)
-                }
-                return station
-            }
+            stations = uniqueStationIDs(in: list, keeping: lastPlayedIndex(in: list))
             if stations.map(\.id) != list.map(\.id) || Self.needsIDMigration(data) {
                 // Ein Schreibfehler macht die erfolgreich geladene Liste nicht ungültig.
                 saveStations()
@@ -256,7 +250,6 @@ final class StationStore: ObservableObject {
     // MARK: - Bearbeiten
 
     private func normalizedStations(_ imported: [Station]) throws -> [Station] {
-        var seen = Set<UUID>()
         let cleaned = imported.compactMap { station -> Station? in
             var s = station
             s.name = s.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -265,16 +258,23 @@ final class StationStore: ObservableObject {
             // dort nicht sichern darf, darf auch kein Import einschleusen.
             guard !s.name.isEmpty, StationURL.isPlayable(s.url) else { return nil }
 
-            // Handgepflegte JSON-Dateien koennen IDs kopieren. Doppelte IDs
-            // wuerden Auswahl, Verlauf und Bearbeiten durcheinanderbringen.
-            if seen.contains(s.id) {
-                s.id = UUID()
-            }
-            seen.insert(s.id)
             return s
         }
         guard !cleaned.isEmpty else { throw StationImportError.emptyOrInvalid }
-        return cleaned
+        return uniqueStationIDs(in: cleaned, keeping: lastPlayedIndex(in: cleaned))
+    }
+
+    private func uniqueStationIDs(in list: [Station], keeping preferredIndex: Int?) -> [Station] {
+        var occupied = Set(list.map(\.id))
+        var seen = Set<UUID>()
+        if let preferredIndex { seen.insert(list[preferredIndex].id) }
+        return list.enumerated().map { index, station in
+            var station = station
+            if index != preferredIndex && !seen.insert(station.id).inserted {
+                repeat { station.id = UUID() } while !occupied.insert(station.id).inserted
+            }
+            return station
+        }
     }
 }
 

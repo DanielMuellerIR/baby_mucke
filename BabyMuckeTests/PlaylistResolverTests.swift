@@ -125,6 +125,8 @@ final class PlaylistResolverTests: XCTestCase {
         defer { session.invalidateAndCancel() }
         let resolved = await PlaylistResolver.resolve("https://origin.example/start.m3u", session: session)
         XCTAssertEqual(resolved?.absoluteString, "https://cdn.example/radio/live.mp3")
+        let classic = await PlaylistResolver.resolve("https://origin.example/classic.m3u", session: session)
+        XCTAssertEqual(classic?.absoluteString, "https://origin.example/live.mp3")
     }
 
     func testResolverPreservesHLSAndRejectsNonPlaylistResponses() async {
@@ -163,13 +165,14 @@ private final class PlaylistResponseProtocol: URLProtocol {
         switch path {
         case "/mime.m3u": body = "#EXTM3U\n100.ts"; mime = "application/vnd.apple.mpegurl"
         case "/hls.m3u": body = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n100.ts\n101.ts"
-        case "/outer.asx": body = "<ASX><ENTRYREF HREF='inner.asx'/></ASX>"
-        case "/inner.asx": body = "<ASX><ENTRY><REF HREF='live.mp3'/></ENTRY></ASX>"
+        case "/classic.m3u": body = "#EXTM3U\n#EXTINF:-1,Radio\nlive.mp3"; mime = "application/x-mpegurl"
+        case "/outer.asx": body = "<ASX><ENTRYREF HREF='inner'/></ASX>"
+        case "/inner": body = "<ASX><ENTRY><REF HREF='live.mp3'/></ENTRY></ASX>"
         case "/error.m3u": body = "https://wrong.example/live.mp3"; status = 503
         case "/message.m3u": body = "Service unavailable"
         case "/archive.m3u/live.wav": body = "RIFFbinarydata"; mime = "audio/wav"
         default:
-            body = "#EXTM3U\n../live.mp3"
+            body = "../live.mp3"
             finalURL = URL(string: "https://cdn.example/radio/lists/current.m3u")!
         }
         let response = HTTPURLResponse(url: finalURL, statusCode: status, httpVersion: nil,

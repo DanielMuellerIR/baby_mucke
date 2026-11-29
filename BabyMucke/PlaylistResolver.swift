@@ -5,16 +5,29 @@ import Foundation
 // MP3/AAC/HLS-Adresse und kann viele klassische Radio-Playlistcontainer nicht
 // direkt als Sender abspielen.
 enum PlaylistResolver {
+    private struct MediaReference {
+        let url: URL
+        var playlist = false
+    }
+
+    private static let m3uTypes = ["audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl",
+                                   "application/mpegurl", "application/vnd.apple.mpegurl"]
+
     static func resolve(_ raw: String, depth: Int = 0, session: URLSession = .shared) async -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed) else { return nil }
-        if depth > 3 { return url }
-        guard needsResolution(url) else { return url }
+        return await resolve(MediaReference(url: url), depth: depth, session: session)
+    }
+
+    private static func resolve(_ reference: MediaReference, depth: Int, session: URLSession) async -> URL {
+        let url = reference.url
+        guard depth <= 3, reference.playlist || needsResolution(url) else { return url }
         guard let head = await fetchHead(url, session: session) else { return url }
-        if head.isHLS || isHLS(head.text) { return head.url }
-        guard let inner = firstMediaURL(in: head.text, baseURL: head.url) else { return url }
-        if inner.absoluteString == url.absoluteString { return url }
-        return await resolve(inner.absoluteString, depth: depth + 1, session: session)
+        if head.mime == "application/vnd.apple.mpegurl" || isHLS(head.text) { return head.url }
+        let m3u = m3uTypes.contains(head.mime) || [head.url, url].contains { $0.pathExtension.lowercased() == "m3u" }
+        guard let inner = firstReference(in: head.text, baseURL: head.url, m3u: m3u),
+              inner.url != url else { return url }
+        return await resolve(inner, depth: depth + 1, session: session)
     }
 
     static func needsResolution(_ url: URL) -> Bool {
@@ -38,7 +51,7 @@ enum PlaylistResolver {
 
     // Nur den Kopf der Datei laden: Falls die Heuristik irrt und die URL schon
     // ein Audiostream ist, ziehen wir nicht versehentlich beliebig viele Bytes.
-    static func fetchHead(_ url: URL, session: URLSession = .shared) async -> (text: String, url: URL, isHLS: Bool)? {
+    private static func fetchHead(_ url: URL, session: URLSession) async -> (text: String, url: URL, mime: String)? {
         var req = URLRequest(url: url)
         req.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
         req.setValue("BabyMucke/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
@@ -56,7 +69,7 @@ enum PlaylistResolver {
                 if data.count >= 65536 { break }
             }
             guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return nil }
-            return (text, response.url ?? url, ["application/vnd.apple.mpegurl", "application/x-mpegurl"].contains(mime))
+            return (text, response.url ?? url, mime)
         } catch {
             return nil
         }
@@ -67,6 +80,10 @@ enum PlaylistResolver {
     }
 
     static func firstMediaURL(in text: String, baseURL: URL? = nil) -> URL? {
+        firstReference(in: text, baseURL: baseURL)?.url
+    }
+
+    private static func firstReference(in text: String, baseURL: URL?, m3u: Bool = false) -> MediaReference? {
         guard !isHLS(text) else { return nil }
         var body = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
         // Der String ist bereits dekodiert; eine alte Encoding-Angabe passt nicht
@@ -82,7 +99,7 @@ enum PlaylistResolver {
             parser.shouldResolveExternalEntities = false
             parser.delegate = delegate
             _ = parser.parse()
-            return delegate.mediaURL
+            return delegate.reference
         }
 
         let lines = body.split(whereSeparator: \.isNewline)
@@ -90,15 +107,19 @@ enum PlaylistResolver {
         for line in lines {
             let value = line.trimmingCharacters(in: .whitespaces)
             if isPLS, value.lowercased().hasPrefix("file"), let eq = value.firstIndex(of: "=") {
-                if let url = mediaURL(String(value[value.index(after: eq)...]), baseURL: baseURL) { return url }
+                if let url = mediaURL(String(value[value.index(after: eq)...]), baseURL: baseURL) {
+                    return MediaReference(url: url)
+                }
             }
         }
         guard !isPLS else { return nil }
-        let isM3U = lines.contains { $0.trimmingCharacters(in: .whitespaces).uppercased() == "#EXTM3U" }
+        let isM3U = m3u || lines.contains { $0.trimmingCharacters(in: .whitespaces).uppercased() == "#EXTM3U" }
         for line in lines {
             let value = line.trimmingCharacters(in: .whitespaces)
-            if value.isEmpty || value.hasPrefix("#") || value.hasPrefix("[") { continue }
-            if let url = mediaURL(value, baseURL: isM3U ? baseURL : nil) { return url }
+            if value.isEmpty || value.hasPrefix("#") || value.hasPrefix("[") || value.contains(where: \.isWhitespace) {
+                continue
+            }
+            if let url = mediaURL(value, baseURL: isM3U ? baseURL : nil) { return MediaReference(url: url) }
         }
         return nil
     }
@@ -115,7 +136,7 @@ enum PlaylistResolver {
     // XMLParser dekodiert benannte und numerische Entities sowie CDATA korrekt.
     private final class MediaXMLDelegate: NSObject, XMLParserDelegate {
         let baseURL: URL?
-        var mediaURL: URL?
+        var reference: MediaReference?
         private var location: String?
 
         init(baseURL: URL?) { self.baseURL = baseURL }
@@ -123,12 +144,13 @@ enum PlaylistResolver {
         func parser(_ parser: XMLParser, didStartElement elementName: String,
                     namespaceURI: String?, qualifiedName qName: String?,
                     attributes attributeDict: [String: String]) {
-            guard mediaURL == nil else { return }
+            guard reference == nil else { return }
             if elementName.lowercased() == "location" {
                 location = ""
             } else if ["ref", "entryref"].contains(elementName.lowercased()),
-                      let href = attributeDict.first(where: { $0.key.lowercased() == "href" })?.value {
-                mediaURL = PlaylistResolver.mediaURL(href, baseURL: baseURL)
+                      let href = attributeDict.first(where: { $0.key.lowercased() == "href" })?.value,
+                      let url = PlaylistResolver.mediaURL(href, baseURL: baseURL) {
+                reference = MediaReference(url: url, playlist: elementName.lowercased() == "entryref")
             }
         }
 
@@ -143,7 +165,9 @@ enum PlaylistResolver {
         func parser(_ parser: XMLParser, didEndElement elementName: String,
                     namespaceURI: String?, qualifiedName qName: String?) {
             guard elementName.lowercased() == "location", let location else { return }
-            if mediaURL == nil { mediaURL = PlaylistResolver.mediaURL(location, baseURL: baseURL) }
+            if reference == nil, let url = PlaylistResolver.mediaURL(location, baseURL: baseURL) {
+                reference = MediaReference(url: url)
+            }
             self.location = nil
         }
     }

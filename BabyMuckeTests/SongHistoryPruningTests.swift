@@ -90,7 +90,7 @@ final class SongHistoryPruningTests: XCTestCase {
         XCTAssertEqual(h.entries.first?.end, t0.addingTimeInterval(60))
     }
 
-    func testLoadConsolidatesOldFragmentsAndKeepsSeparateListens() throws {
+    func testLoadPrunesOldFragmentsAndKeepsSeparateListens() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("bm-test-\(UUID().uuidString)", isDirectory: true)
         tempDirs.append(dir)
@@ -98,10 +98,10 @@ final class SongHistoryPruningTests: XCTestCase {
         func entry(_ station: String, _ raw: String, _ start: TimeInterval, _ end: TimeInterval) -> SongEntry {
             SongEntry(station: station, raw: raw, start: t0.addingTimeInterval(start), end: t0.addingTimeInterval(end))
         }
-        let first = entry("DLF", "Nachrichten", 0, 12)
-        let firstContinued = entry("DLF", "Nachrichten", 13, 39)
-        let jingle = entry("DLF", "Jingle", 39, 49)
-        let third = entry("DLF", "Nachrichten", 49, 80)
+        let first = entry("DLF", "Nachrichten", 0, 25)
+        let firstContinued = entry("DLF", "Nachrichten", 26, 55)
+        let jingle = entry("DLF", "Jingle", 55, 65)
+        let third = entry("DLF", "Nachrichten", 65, 90)
         let laterListen = entry("DLF", "Nachrichten", 150, 180)
         let otherStation = entry("WDR", "Nachrichten", 180, 210)
         let differentTitle = entry("WDR", "Wetter", 210, 240)
@@ -112,13 +112,21 @@ final class SongHistoryPruningTests: XCTestCase {
         try encoder.encode([first, firstContinued, jingle, third, laterListen, otherStation, differentTitle, repeatedLater])
             .write(to: file)
 
-        var merged = first
-        merged.end = third.end
-        let expected = [merged, laterListen, otherStation, differentTitle, repeatedLater]
+        let expected = [first, firstContinued, third, laterListen, otherStation, differentTitle, repeatedLater]
         XCTAssertEqual(SongHistory(directory: dir).entries, expected)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         XCTAssertEqual(try decoder.decode([SongEntry].self, from: Data(contentsOf: file)), expected)
+    }
+
+    func testRestartDoesNotExtendClosedEntry() {
+        let h = freshHistory()
+        h.note(station: "S", raw: "Song", at: t0)
+        h.closeCurrent(at: t0.addingTimeInterval(30))
+        h.note(station: "S", raw: "Song", at: t0.addingTimeInterval(32))
+        XCTAssertEqual(h.entries.count, 2)
+        XCTAssertEqual(h.entries.first?.end, t0.addingTimeInterval(30))
+        XCTAssertNil(h.entries.last?.end)
     }
 
     func testShortFragmentRemovedWhenNextSongStarts() {
