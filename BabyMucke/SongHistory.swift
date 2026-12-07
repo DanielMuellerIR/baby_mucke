@@ -127,29 +127,31 @@ final class SongHistory: ObservableObject {
         return changed
     }
 
-    func clear() {
-        entries.removeAll()
-        save()
+    func clear() throws {
+        try commitDeletion(keeping: [])
     }
 
     // Verlaufs-Eintraege entfernen, deren Ende (bzw. Start, falls noch laufend)
     // vor `cutoff` liegt. In der Mac-App loescht derselbe Button zusaetzlich
     // Aufnahmen; die gibt es auf iOS nicht, hier also nur die Eintraege.
-    func remove(olderThan cutoff: Date) {
-        let before = entries.count
+    func remove(olderThan cutoff: Date) throws {
         // Offene Eintraege (end == nil) laufen noch. Sie duerfen nie durch
         // "aelter als X" entfernt werden, nur weil ihr Start alt ist — sonst
         // verschwaende ein Titel, der laenger als das Zeitfenster durchlaeuft,
         // mitten in der Wiedergabe aus dem Verlauf. Deshalb .distantFuture als
         // Vergleichswert: Der offene Eintrag wird erst beim naechsten
         // closeCurrent() (mit gesetztem Ende) prunebar.
-        entries.removeAll { ($0.end ?? .distantFuture) < cutoff }
-        if entries.count != before { save() }
+        try commitDeletion(keeping: entries.filter { ($0.end ?? .distantFuture) >= cutoff })
     }
 
-    func delete(_ entry: SongEntry) {
-        entries.removeAll { $0.id == entry.id }
-        save()
+    func delete(_ entry: SongEntry) throws {
+        try commitDeletion(keeping: entries.filter { $0.id != entry.id })
+    }
+
+    private func commitDeletion(keeping remaining: [SongEntry]) throws {
+        guard remaining.count != entries.count else { return }
+        try write(remaining)
+        entries = remaining
     }
 
     private func removeShort(_ maxSeconds: TimeInterval) -> Bool {
@@ -196,10 +198,15 @@ final class SongHistory: ObservableObject {
     private func save() {
         guard persistenceError == nil else { return }
         do {
-            let data = try Self.isoEncoder.encode(entries)
-            try data.write(to: fileURL, options: .atomic)
+            try write(entries)
         } catch {
             Self.log.error("verlauf.json konnte nicht gespeichert werden: \(error)")
         }
+    }
+
+    private func write(_ snapshot: [SongEntry]) throws {
+        if let persistenceError { throw persistenceError }
+        let data = try Self.isoEncoder.encode(snapshot)
+        try data.write(to: fileURL, options: .atomic)
     }
 }

@@ -31,6 +31,7 @@
 		A00000000000000000000035 /* StationDecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000035 /* StationDecodingTests.swift */; };
 		A00000000000000000000036 /* SongHistoryPruningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000036 /* SongHistoryPruningTests.swift */; };
 		A00000000000000000000037 /* StationStoreLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000037 /* StationStoreLogicTests.swift */; };
+		A00000000000000000000038 /* RadioPlayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000038 /* RadioPlayerTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -71,6 +72,7 @@
 		B00000000000000000000035 /* StationDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationDecodingTests.swift; sourceTree = "<group>"; };
 		B00000000000000000000036 /* SongHistoryPruningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongHistoryPruningTests.swift; sourceTree = "<group>"; };
 		B00000000000000000000037 /* StationStoreLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationStoreLogicTests.swift; sourceTree = "<group>"; };
+		B00000000000000000000038 /* RadioPlayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadioPlayerTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -145,6 +147,7 @@
 				B00000000000000000000035 /* StationDecodingTests.swift */,
 				B00000000000000000000036 /* SongHistoryPruningTests.swift */,
 				B00000000000000000000037 /* StationStoreLogicTests.swift */,
+				B00000000000000000000038 /* RadioPlayerTests.swift */,
 			);
 			path = BabyMuckeTests;
 			sourceTree = "<group>";
@@ -270,6 +273,7 @@
 				A00000000000000000000035 /* StationDecodingTests.swift in Sources */,
 				A00000000000000000000036 /* SongHistoryPruningTests.swift in Sources */,
 				A00000000000000000000037 /* StationStoreLogicTests.swift in Sources */,
+				A00000000000000000000038 /* RadioPlayerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -290,13 +294,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				DEVELOPMENT_TEAM = 9QSWKSR4NQ;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = BabyMucke/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.1.23;
+				MARKETING_VERSION = 0.1.24;
 				PRODUCT_BUNDLE_IDENTIFIER = de.babymucke.BabyMucke;
 				PRODUCT_BUNDLE_PACKAGE_TYPE = APPL;
 				PRODUCT_NAME = BabyMucke;
@@ -316,13 +320,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				DEVELOPMENT_TEAM = 9QSWKSR4NQ;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = BabyMucke/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.1.23;
+				MARKETING_VERSION = 0.1.24;
 				PRODUCT_BUNDLE_IDENTIFIER = de.babymucke.BabyMucke;
 				PRODUCT_BUNDLE_PACKAGE_TYPE = APPL;
 				PRODUCT_NAME = BabyMucke;
@@ -451,10 +455,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.1.23;
+				MARKETING_VERSION = 0.1.24;
 				PRODUCT_BUNDLE_IDENTIFIER = de.babymucke.BabyMuckeTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -471,10 +475,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.1.23;
+				MARKETING_VERSION = 0.1.24;
 				PRODUCT_BUNDLE_IDENTIFIER = de.babymucke.BabyMuckeTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

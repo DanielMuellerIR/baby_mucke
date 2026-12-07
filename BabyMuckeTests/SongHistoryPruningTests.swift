@@ -146,23 +146,54 @@ final class SongHistoryPruningTests: XCTestCase {
         XCTAssertEqual(h.entries[0].end, t0.addingTimeInterval(10))
     }
 
-    func testRemoveOlderThanCutoff() {
+    func testRemoveOlderThanCutoff() throws {
         let h = freshHistory()
         h.note(station: "S", raw: "Alt", at: t0)
         h.note(station: "S", raw: "Neu", at: t0.addingTimeInterval(10))   // schliesst "Alt" bei +10
         h.closeCurrent(at: t0.addingTimeInterval(20))                      // schliesst "Neu" bei +20
         XCTAssertEqual(h.entries.count, 2)
 
-        h.remove(olderThan: t0.addingTimeInterval(15))
+        try h.remove(olderThan: t0.addingTimeInterval(15))
         // "Alt" endete bei +10 (< +15) -> weg; "Neu" endete bei +20 -> bleibt.
         XCTAssertEqual(h.entries.map(\.raw), ["Neu"])
     }
 
-    func testClearEmptiesHistory() {
-        let h = freshHistory()
+    func testClearEmptiesHistory() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bm-test-\(UUID().uuidString)", isDirectory: true)
+        tempDirs.append(dir)
+        let h = freshHistory(in: dir)
         h.note(station: "S", raw: "Irgendwas", at: t0)
-        h.clear()
+        try h.clear()
         XCTAssertTrue(h.entries.isEmpty)
+        XCTAssertTrue(SongHistory(directory: dir).entries.isEmpty)
+    }
+
+    func testFailedUserDeletionsRetainDiskAndVisibleEntries() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bm-test-\(UUID().uuidString)", isDirectory: true)
+        tempDirs.append(dir)
+        let h = freshHistory(in: dir)
+        h.note(station: "S", raw: "Gehoert", at: t0)
+        let end = t0.addingTimeInterval(30)
+        h.closeCurrent(at: end)
+        let entry = try XCTUnwrap(h.entries.first)
+        let file = dir.appendingPathComponent("verlauf.json")
+        let original = try Data(contentsOf: file)
+
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path) }
+        XCTAssertThrowsError(try h.clear())
+        XCTAssertThrowsError(try h.remove(olderThan: end.addingTimeInterval(1)))
+        XCTAssertThrowsError(try h.delete(entry))
+        XCTAssertEqual(h.entries, [entry])
+        XCTAssertEqual(try Data(contentsOf: file), original)
+
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        try h.delete(entry)
+        XCTAssertTrue(h.entries.isEmpty)
+        XCTAssertTrue(SongHistory(directory: dir).entries.isEmpty)
     }
 
     func testUnreadableHistoryIsPreservedBeforeRecordingNewSongs() throws {
@@ -194,7 +225,8 @@ final class SongHistoryPruningTests: XCTestCase {
 
         history.note(station: "S", raw: "Neuer Titel", at: t0)
         history.closeCurrent(at: t0.addingTimeInterval(30))
-        history.clear()
+        XCTAssertThrowsError(try history.clear())
+        XCTAssertEqual(history.entries.map(\.raw), ["Neuer Titel"])
         XCTAssertEqual(try Data(contentsOf: file), original)
     }
 

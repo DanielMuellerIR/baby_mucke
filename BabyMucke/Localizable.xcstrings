@@ -470,6 +470,16 @@
         }
       }
     },
+    "Verlauf konnte nicht gelöscht werden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not delete listening history"
+          }
+        }
+      }
+    },
     "Verlauf-Optionen" : {
       "localizations" : {
         "en" : {

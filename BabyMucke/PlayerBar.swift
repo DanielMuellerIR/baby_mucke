@@ -7,12 +7,12 @@ struct PlayerBar: View {
     var body: some View {
         HStack(spacing: 12) {
             Button(action: primaryAction) {
-                Image(systemName: radioPlayer.isPlaying || radioPlayer.isLoading ? "stop.fill" : "play.fill")
-                    .accessibilityLabel(radioPlayer.isPlaying || radioPlayer.isLoading ? Text("Wiedergabe stoppen") : Text("Wiedergabe starten"))
+                Image(systemName: radioPlayer.isPlaybackActive ? "stop.fill" : "play.fill")
+                    .accessibilityLabel(radioPlayer.isPlaybackActive ? Text("Wiedergabe stoppen") : Text("Wiedergabe starten"))
             }
             .buttonStyle(PlaybackButtonStyle(
                 tint: radioPlayer.isPlaying ? BlackMidiStyle.green : BlackMidiStyle.cyan,
-                active: radioPlayer.isPlaying || radioPlayer.isLoading
+                active: radioPlayer.isPlaybackActive
             ))
 
             VStack(alignment: .leading, spacing: 5) {
@@ -76,13 +76,6 @@ struct PlayerBar: View {
     }
 
     private func primaryAction() {
-        if radioPlayer.isPlaying || radioPlayer.isLoading {
-            radioPlayer.stop()
-            return
-        }
-        let station = radioPlayer.currentStation ?? stationStore.defaultStation
-        guard let station else { return }
-        stationStore.markPlayed(station)
-        radioPlayer.play(station)
+        radioPlayer.togglePlayback(fallbackStation: stationStore.defaultStation, onStart: stationStore.markPlayed)
     }
 }

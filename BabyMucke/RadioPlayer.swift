@@ -17,7 +17,9 @@ final class RadioPlayer: ObservableObject {
     @Published private(set) var nowPlayingTitle = ""
     @Published private(set) var playStartedAt: Date?
 
-    let history = SongHistory()
+    var isPlaybackActive: Bool { isPlaying || isLoading }
+
+    let history: SongHistory
 
     private var player: AVPlayer?
     private let icy = ICYMetadataReader()
@@ -32,9 +34,10 @@ final class RadioPlayer: ObservableObject {
     private var timeObserver: Any?
     private var historyCancellable: AnyCancellable?
 
-    init() {
-        configureRemoteCommands()
-        historyCancellable = history.objectWillChange.sink { [weak self] _ in
+    init(history: SongHistory? = nil, remoteCommands: MPRemoteCommandCenter? = .shared()) {
+        self.history = history ?? SongHistory()
+        if let remoteCommands { configureRemoteCommands(remoteCommands) }
+        historyCancellable = self.history.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
     }
@@ -54,7 +57,7 @@ final class RadioPlayer: ObservableObject {
         // deaktiviert, darf er nicht weiterspielen — sonst zeigt die Liste ihn als
         // deaktiviert, waehrend der Player ihn noch abspielt. Analog zum
         // enabled-Guard in play() hier stoppen und Status setzen.
-        if !station.enabled && (isPlaying || isLoading) {
+        if !station.enabled && isPlaybackActive {
             currentStation = station
             stop()
             setStatus("Sender deaktiviert", isError: true)
@@ -65,13 +68,23 @@ final class RadioPlayer: ObservableObject {
         // (z. B. im Edit-Sheet korrigiert), spielt das alte AVPlayer-Item sonst
         // weiter die alte URL, waehrend die Liste bereits die neue zeigt. Deshalb
         // den Sender mit der neuen URL neu laden. play() setzt currentStation selbst.
-        if current.url != station.url && (isPlaying || isLoading) {
+        if current.url != station.url && isPlaybackActive {
             play(station)
             return
         }
 
         currentStation = station
         refreshNowPlayingCenter()
+    }
+
+    /// Playerleiste und Mediensteuerung stoppen auch einen noch laufenden Start.
+    func togglePlayback(fallbackStation: Station? = nil, onStart: (Station) -> Void = { _ in }) {
+        if isPlaybackActive {
+            stop()
+        } else if let station = currentStation ?? fallbackStation {
+            onStart(station)
+            play(station)
+        }
     }
 
     func play(_ station: Station) {
@@ -105,26 +118,18 @@ final class RadioPlayer: ObservableObject {
     // eigentlichen AVPlayer starten. Laeuft als abbrechbarer Task, damit ein
     // schnelles stop()/play() die alte Aufloesung verwerfen kann.
     private func resolveAndStart(_ station: Station) {
-        // codereview-ok: kein separates Steckenbleiben — steigt der Task nicht in MainActor.run ein, wird start()/setStatus("Puffert") nie erreicht; die enge Race ist mit dem Cancel-Check im MainActor.run-Block erledigt (2026-07-01)
-        resolveTask = Task { [weak self] in
+        resolveTask = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
             let resolved = await PlaylistResolver.resolve(station.url)
-            guard let self else { return }
-            if Task.isCancelled { return }
-            await MainActor.run {
-                // Erneuter Abbruch-Check IM MainActor-Block: Zwischen dem synchronen
-                // Setup in prepareForPlay und diesem Body kann ein stop()/play()
-                // dazwischenfunken, das via teardownPlayback() diesen resolveTask
-                // cancelt. Ohne den erneuten Check wuerde start() trotzdem einen neuen
-                // AVPlayer+ICY aufbauen und currentStation/isLoading/isPlaying ueberschreiben.
-                if Task.isCancelled { return }
-                guard let url = resolved else {
-                    self.isLoading = false
-                    self.setStatus("Ungültige URL", isError: true)
-                    self.refreshNowPlayingCenter()
-                    return
-                }
-                self.start(url: url)
+            // Ein Stop oder Senderwechsel während der URL-Auflösung verwirft den Start.
+            guard !Task.isCancelled, let self else { return }
+            guard let url = resolved else {
+                self.isLoading = false
+                self.setStatus("Ungültige URL", isError: true)
+                self.refreshNowPlayingCenter()
+                return
             }
+            self.start(url: url)
         }
     }
 
@@ -313,8 +318,7 @@ final class RadioPlayer: ObservableObject {
         playStartedAt = nil
     }
 
-    private func configureRemoteCommands() {
-        let center = MPRemoteCommandCenter.shared()
+    private func configureRemoteCommands(_ center: MPRemoteCommandCenter) {
         center.playCommand.addTarget { [weak self] _ in
             Task { @MainActor in
                 guard let self, let station = self.currentStation else { return }
@@ -331,10 +335,7 @@ final class RadioPlayer: ObservableObject {
             return .success
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in
-                guard let self, let station = self.currentStation else { return }
-                self.isPlaying ? self.stop() : self.play(station)
-            }
+            Task { @MainActor in self?.togglePlayback() }
             return .success
         }
     }

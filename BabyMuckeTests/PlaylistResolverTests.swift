@@ -134,7 +134,7 @@ final class PlaylistResolverTests: XCTestCase {
         config.protocolClasses = [PlaylistResponseProtocol.self]
         let session = URLSession(configuration: config)
         defer { session.invalidateAndCancel() }
-        for path in ["hls.m3u", "mime.m3u", "error.m3u", "message.m3u", "archive.m3u/live.wav"] {
+        for path in ["hls.m3u", "mime.m3u", "error.m3u", "missing.m3u", "message.m3u", "archive.m3u/live.wav"] {
             let raw = "https://origin.example/" + path
             let result = await PlaylistResolver.resolve(raw, session: session)
             XCTAssertEqual(result?.absoluteString, raw, path)
@@ -169,6 +169,7 @@ private final class PlaylistResponseProtocol: URLProtocol {
         case "/outer.asx": body = "<ASX><ENTRYREF HREF='inner'/></ASX>"
         case "/inner": body = "<ASX><ENTRY><REF HREF='live.mp3'/></ENTRY></ASX>"
         case "/error.m3u": body = "https://wrong.example/live.mp3"; status = 503
+        case "/missing.m3u": body = "temporarily-unavailable.mp3"; status = 404
         case "/message.m3u": body = "Service unavailable"
         case "/archive.m3u/live.wav": body = "RIFFbinarydata"; mime = "audio/wav"
         default:

@@ -5,6 +5,7 @@ struct HistoryView: View {
     @EnvironmentObject private var radioPlayer: RadioPlayer
     @Binding var selectedEntryID: SongEntry.ID?
     @State private var showingSettings = false
+    @State private var deletionError: String?
 
     // Merkt sich den zuletzt gesehenen juengsten Eintrag, um einen NEU
     // angehaengten Eintrag von Loeschungen/Selektionswechseln zu unterscheiden.
@@ -49,6 +50,13 @@ struct HistoryView: View {
         .sheet(isPresented: $showingSettings) {
             SettingsView()
         }
+        .alert("Verlauf konnte nicht gelöscht werden", isPresented: Binding(
+            get: { deletionError != nil },
+            set: { if !$0 { deletionError = nil } })) {
+            Button("OK", role: .cancel) { deletionError = nil }
+        } message: {
+            Text(deletionError ?? "")
+        }
     }
 
     // Eintraege chronologisch: aeltester oben, neuester unten (wie in der Mac-App).
@@ -88,8 +96,7 @@ struct HistoryView: View {
                 Button("Älter als 1 Monat löschen") { removeOlderThan(.month, 1) }
                 Divider()
                 Button("Gesamten Verlauf löschen", role: .destructive) {
-                    radioPlayer.history.clear()
-                    selectedEntryID = nil
+                    deleteHistory { try radioPlayer.history.clear() }
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -161,8 +168,7 @@ struct HistoryView: View {
 
     private func removeOlderThan(_ component: Calendar.Component, _ value: Int) {
         let cutoff = Calendar.current.date(byAdding: component, value: -value, to: Date()) ?? Date()
-        radioPlayer.history.remove(olderThan: cutoff)
-        ensureSelection()
+        deleteHistory { try radioPlayer.history.remove(olderThan: cutoff) }
     }
 
     // Bei jeder Verlaufsaenderung: ist ein neuer juengster Eintrag dazugekommen,
@@ -199,12 +205,16 @@ struct HistoryView: View {
 
     private func deleteSelected() {
         guard let selectedEntry else { return }
-        radioPlayer.history.delete(selectedEntry)
-        // Kein vorheriges selectedEntryID = nil noetig: ensureSelection() sieht,
-        // dass die bisherige Auswahl nicht mehr in entries steckt, und waehlt den
-        // neuesten Eintrag. (Der onChange-Pfad ruft ensureSelection() beim naechsten
-        // View-Update zusaetzlich; dieser direkte Aufruf haelt die Auswahl sofort gueltig.)
-        ensureSelection()
+        deleteHistory { try radioPlayer.history.delete(selectedEntry) }
+    }
+
+    private func deleteHistory(_ change: () throws -> Void) {
+        do {
+            try change()
+            ensureSelection()
+        } catch {
+            deletionError = error.localizedDescription
+        }
     }
 }
 
