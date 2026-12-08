@@ -82,7 +82,7 @@ final class RadioPlayer: ObservableObject {
         if isPlaybackActive {
             stop()
         } else if let station = currentStation ?? fallbackStation {
-            onStart(station)
+            if station.enabled { onStart(station) }
             play(station)
         }
     }

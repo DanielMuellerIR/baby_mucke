@@ -127,6 +127,8 @@ final class PlaylistResolverTests: XCTestCase {
         XCTAssertEqual(resolved?.absoluteString, "https://cdn.example/radio/live.mp3")
         let classic = await PlaylistResolver.resolve("https://origin.example/classic.m3u", session: session)
         XCTAssertEqual(classic?.absoluteString, "https://origin.example/live.mp3")
+        let query = await PlaylistResolver.resolve("https://origin.example/query.m3u", session: session)
+        XCTAssertEqual(query?.absoluteString, "https://cdn.example/radio/listen?sid=1")
     }
 
     func testResolverPreservesHLSAndRejectsNonPlaylistResponses() async {
@@ -139,6 +141,19 @@ final class PlaylistResolverTests: XCTestCase {
             let result = await PlaylistResolver.resolve(raw, session: session)
             XCTAssertEqual(result?.absoluteString, raw, path)
         }
+    }
+
+    func testResolverKeepsRedirectedMediaURLAndRejectsControlBytesAndStatusWords() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PlaylistResponseProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        for path in ["ogg", "octet", "video", "binary", "status"] {
+            let result = await PlaylistResolver.resolve("https://origin.example/\(path).m3u", session: session)
+            XCTAssertEqual(result?.absoluteString, "https://cdn.example/\(path)", path)
+        }
+        let base = URL(string: "https://origin.example/list.m3u")
+        XCTAssertNil(PlaylistResolver.firstMediaURL(in: "#EXTM3U\ninvalid\u{02}path.mp3", baseURL: base))
     }
 
     func testResolverFollowsASXEntryReference() async {
@@ -166,12 +181,20 @@ private final class PlaylistResponseProtocol: URLProtocol {
         case "/mime.m3u": body = "#EXTM3U\n100.ts"; mime = "application/vnd.apple.mpegurl"
         case "/hls.m3u": body = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n100.ts\n101.ts"
         case "/classic.m3u": body = "#EXTM3U\n#EXTINF:-1,Radio\nlive.mp3"; mime = "application/x-mpegurl"
+        case "/query.m3u":
+            body = "listen?sid=1"
+            finalURL = URL(string: "https://cdn.example/radio/radio.m3u")!
         case "/outer.asx": body = "<ASX><ENTRYREF HREF='inner'/></ASX>"
         case "/inner": body = "<ASX><ENTRY><REF HREF='live.mp3'/></ENTRY></ASX>"
         case "/error.m3u": body = "https://wrong.example/live.mp3"; status = 503
         case "/missing.m3u": body = "temporarily-unavailable.mp3"; status = 404
         case "/message.m3u": body = "Service unavailable"
         case "/archive.m3u/live.wav": body = "RIFFbinarydata"; mime = "audio/wav"
+        case "/ogg.m3u", "/octet.m3u", "/video.m3u", "/binary.m3u", "/status.m3u":
+            let name = request.url!.deletingPathExtension().lastPathComponent
+            finalURL = URL(string: "https://cdn.example/\(name)")!
+            mime = ["ogg": "application/ogg", "octet": "application/octet-stream", "video": "video/mp4"][name] ?? "text/plain"
+            body = name == "status" ? "OK" : (name == "binary" ? "OggS\u{00}\u{02}header" : "plain-looking-media")
         default:
             body = "../live.mp3"
             finalURL = URL(string: "https://cdn.example/radio/lists/current.m3u")!

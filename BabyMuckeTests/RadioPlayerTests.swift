@@ -3,6 +3,18 @@ import XCTest
 
 @MainActor
 final class RadioPlayerTests: XCTestCase {
+    func testDisabledStationDoesNotRecordPlayback() {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bm-disabled-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let player = RadioPlayer(history: SongHistory(directory: directory), remoteCommands: nil)
+        let station = Station(name: "Aus", url: "https://example.invalid/fixture", enabled: false)
+        var started = false
+        player.togglePlayback(fallbackStation: station) { _ in started = true }
+        XCTAssertFalse(started)
+        XCTAssertFalse(player.isPlaybackActive)
+    }
+
     func testToggleStopsLoadingAndKeepsTheSelectedStation() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("bm-player-\(UUID().uuidString)", isDirectory: true)

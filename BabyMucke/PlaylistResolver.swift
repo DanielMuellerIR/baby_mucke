@@ -10,8 +10,27 @@ enum PlaylistResolver {
         var playlist = false
     }
 
-    private static let m3uTypes = ["audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl",
-                                   "application/mpegurl", "application/vnd.apple.mpegurl"]
+    private enum ResponseKind: Equatable {
+        case hls, m3u, playlist, text, unknown, media
+
+        init(mime: String) {
+            switch mime {
+            case "application/vnd.apple.mpegurl": self = .hls
+            case "audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/mpegurl": self = .m3u
+            case "audio/x-scpls", "application/pls+xml", "application/xspf+xml", "video/x-ms-asf": self = .playlist
+            case "", "application/xml": self = .text
+            case "application/ogg", "application/octet-stream", "binary/octet-stream": self = .media
+            default:
+                if mime.hasPrefix("text/") {
+                    self = .text
+                } else if ["audio/", "video/", "image/"].contains(where: mime.hasPrefix) {
+                    self = .media
+                } else {
+                    self = .unknown
+                }
+            }
+        }
+    }
 
     static func resolve(_ raw: String, depth: Int = 0, session: URLSession = .shared) async -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -23,10 +42,11 @@ enum PlaylistResolver {
         let url = reference.url
         guard depth <= 3, reference.playlist || needsResolution(url) else { return url }
         guard let head = await fetchHead(url, session: session) else { return url }
-        if head.mime == "application/vnd.apple.mpegurl" || isHLS(head.text) { return head.url }
-        let m3u = m3uTypes.contains(head.mime) || [head.url, url].contains { $0.pathExtension.lowercased() == "m3u" }
-        guard let inner = firstReference(in: head.text, baseURL: head.url, m3u: m3u),
-              inner.url != url else { return url }
+        guard let text = head.text else { return head.url }
+        let pathSuggestsM3U = head.kind == .text && [head.url, url].contains { $0.pathExtension.lowercased() == "m3u" }
+        guard let inner = firstReference(in: text, baseURL: head.url, m3u: head.kind == .m3u,
+                                         pathSuggestsM3U: pathSuggestsM3U),
+              inner.url != url, inner.url != head.url else { return head.url }
         return await resolve(inner, depth: depth + 1, session: session)
     }
 
@@ -51,7 +71,7 @@ enum PlaylistResolver {
 
     // Nur den Kopf der Datei laden: Falls die Heuristik irrt und die URL schon
     // ein Audiostream ist, ziehen wir nicht versehentlich beliebig viele Bytes.
-    private static func fetchHead(_ url: URL, session: URLSession) async -> (text: String, url: URL, mime: String)? {
+    private static func fetchHead(_ url: URL, session: URLSession) async -> (text: String?, url: URL, kind: ResponseKind)? {
         var req = URLRequest(url: url)
         req.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
         req.setValue("BabyMucke/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
@@ -60,16 +80,19 @@ enum PlaylistResolver {
             let (bytes, response) = try await session.bytes(for: req)
             defer { bytes.task.cancel() }
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return nil }
-            let mime = http.mimeType?.lowercased() ?? ""
-            if mime.hasPrefix("audio/"), !["audio/x-mpegurl", "audio/mpegurl", "audio/x-scpls"].contains(mime) { return nil }
+            let kind = ResponseKind(mime: http.mimeType?.lowercased() ?? "")
+            let finalURL = http.url ?? url
+            if kind == .media || kind == .hls { return (nil, finalURL, kind) }
             var data = Data()
             data.reserveCapacity(65536)
             for try await byte in bytes {
+                // Binäre Antworten selbst bei falschem MIME-Typ nicht dekodieren.
+                if (byte < 32 && ![9, 10, 13].contains(byte)) || byte == 127 { return (nil, finalURL, kind) }
                 data.append(byte)
                 if data.count >= 65536 { break }
             }
-            guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return nil }
-            return (text, response.url ?? url, mime)
+            let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+            return (text, finalURL, kind)
         } catch {
             return nil
         }
@@ -83,7 +106,8 @@ enum PlaylistResolver {
         firstReference(in: text, baseURL: baseURL)?.url
     }
 
-    private static func firstReference(in text: String, baseURL: URL?, m3u: Bool = false) -> MediaReference? {
+    private static func firstReference(in text: String, baseURL: URL?, m3u: Bool = false,
+                                       pathSuggestsM3U: Bool = false) -> MediaReference? {
         guard !isHLS(text) else { return nil }
         var body = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
         // Der String ist bereits dekodiert; eine alte Encoding-Angabe passt nicht
@@ -119,14 +143,19 @@ enum PlaylistResolver {
             if value.isEmpty || value.hasPrefix("#") || value.hasPrefix("[") || value.contains(where: \.isWhitespace) {
                 continue
             }
-            if let url = mediaURL(value, baseURL: isM3U ? baseURL : nil) { return MediaReference(url: url) }
+            // Bei unmarkiertem Text relative Pfade nur mit erkennbarer URL-Struktur übernehmen.
+            let components = URLComponents(string: value)
+            let pathExtension = components.map { ($0.path as NSString).pathExtension }
+            let hasPathSyntax = value.contains("/") || pathExtension?.isEmpty == false || components?.query != nil
+            let allowRelative = isM3U || (pathSuggestsM3U && hasPathSyntax)
+            if let url = mediaURL(value, baseURL: allowRelative ? baseURL : nil) { return MediaReference(url: url) }
         }
         return nil
     }
 
     private static func mediaURL(_ value: String, baseURL: URL?) -> URL? {
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty,
+        guard !value.isEmpty, !value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
               let url = URL(string: value, relativeTo: baseURL)?.absoluteURL,
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = url.host, !host.isEmpty else { return nil }

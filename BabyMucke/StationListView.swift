@@ -183,7 +183,7 @@ struct StationListView: View {
         // Tippen auf einen Sender startet ihn sofort. Nur ein erneutes Tippen auf
         // den bereits laufenden/ladenden Sender bleibt wirkungslos (kein Neustart).
         let isActive = radioPlayer.currentStation?.id == station.id
-            && (radioPlayer.isPlaying || radioPlayer.isLoading)
+            && radioPlayer.isPlaybackActive
         guard !isActive else { return }
         stationStore.markPlayed(station)
         radioPlayer.play(station)
