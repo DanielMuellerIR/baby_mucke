@@ -1,20 +1,125 @@
 #!/usr/bin/env swift
-// Baut den GitHub-Social-Banner / README-Hero (1280x640): Icon links,
-// Titel/Untertitel/Tagline rechts. Bewusst sehr aehnlich zur Mac-App
+// Baut den GitHub-Social-Banner / README-Hero (1280x640 pt, 2x Retina = 2560x1280 px):
+// Icon links, Titel/Untertitel/Tagline rechts. Bewusst sehr aehnlich zur Mac-App
 // „Mucke, Baby!" gehalten. Nativ via AppKit/CoreGraphics, keine Abhaengigkeiten.
 //
 // Aufruf:
-//   swift make-banner.swift [ICON_PNG] [OUT_PNG]
-// Defaults: brushed s123 -> social-baby-mucke.png
+//   swift make-banner.swift [--lang de|en] [--] [ICON_PNG] [OUT_PNG]
+// Defaults:
+//   --lang de: app-icon-brushed-s123.png -> social-baby-mucke.png
+//   --lang en: app-icon-brushed-s123.png -> social-baby-mucke-en.png
 import AppKit
 
+enum BannerLanguage: String {
+    case de
+    case en
+
+    var subtitle: String {
+        switch self {
+        case .de: return "Webradio-Player für iPhone"
+        case .en: return "Internet radio player for iPhone"
+        }
+    }
+
+    var tagline: String {
+        switch self {
+        case .de: return "Songtitel · Verlauf · Titelsuche bei Apple Music & Spotify"
+        case .en: return "Live titles · Play history · Apple Music & Spotify lookup"
+        }
+    }
+
+    var defaultOutput: String {
+        switch self {
+        case .de: return "social-baby-mucke.png"
+        case .en: return "social-baby-mucke-en.png"
+        }
+    }
+}
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write("\(message)\n".data(using: .utf8)!)
+    exit(1)
+}
+
+var language: BannerLanguage = .de
+var positional: [String] = []
+var parseOptions = true
+var idx = 1
 let args = CommandLine.arguments
-let iconPath = args.count > 1 ? args[1] : "app-icon-brushed-s123.png"
-let outPath  = args.count > 2 ? args[2] : "social-baby-mucke.png"
+while idx < args.count {
+    let arg = args[idx]
+    if parseOptions && arg == "--" {
+        parseOptions = false
+        idx += 1
+    } else if parseOptions && arg == "--lang" {
+        guard idx + 1 < args.count, let parsed = BannerLanguage(rawValue: args[idx + 1]) else {
+            fail("Ungueltige Sprache fuer --lang (erwartet: de oder en)")
+        }
+        language = parsed
+        idx += 2
+    } else if parseOptions && arg.hasPrefix("--lang=") {
+        let value = String(arg.dropFirst("--lang=".count))
+        guard let parsed = BannerLanguage(rawValue: value) else {
+            fail("Ungueltige Sprache fuer --lang (erwartet: de oder en)")
+        }
+        language = parsed
+        idx += 1
+    } else if parseOptions && arg.hasPrefix("-") {
+        fail("Unbekannte Option: \(arg)")
+    } else {
+        positional.append(arg)
+        idx += 1
+    }
+}
+
+guard positional.count <= 2 else {
+    fail("Zu viele Argumente (erwartet: [--lang de|en] [--] [ICON_PNG] [OUT_PNG])")
+}
+
+let iconPath = positional.count > 0 ? positional[0] : "app-icon-brushed-s123.png"
+let outPath  = positional.count > 1 ? positional[1] : language.defaultOutput
+
+let iconURL = URL(fileURLWithPath: iconPath).standardizedFileURL.resolvingSymlinksInPath()
+let outURL  = URL(fileURLWithPath: outPath).standardizedFileURL.resolvingSymlinksInPath()
+func sameFileIdentity(_ lhs: URL, _ rhs: URL) -> Bool {
+    if lhs == rhs { return true }
+    guard let lhsID = try? lhs.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier,
+          let rhsID = try? rhs.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier else {
+        return false
+    }
+    return lhsID.isEqual(rhsID)
+}
+if sameFileIdentity(iconURL, outURL) {
+    fail("Eingabe-Icon und Ausgabedatei duerfen nicht identisch sein: \(outPath)")
+}
+
+guard let icon = NSImage(contentsOfFile: iconPath) else {
+    fail("Icon nicht lesbar: \(iconPath)")
+}
 
 let W = 1280.0, H = 640.0
-let image = NSImage(size: NSSize(width: W, height: H))
-image.lockFocus()
+let scale = 2.0
+guard let rep = NSBitmapImageRep(
+    bitmapDataPlanes: nil,
+    pixelsWide: Int(W * scale),
+    pixelsHigh: Int(H * scale),
+    bitsPerSample: 8,
+    samplesPerPixel: 4,
+    hasAlpha: true,
+    isPlanar: false,
+    colorSpaceName: .calibratedRGB,
+    bytesPerRow: 0,
+    bitsPerPixel: 0
+) else {
+    fail("Bitmap-Kontext konnte nicht erstellt werden")
+}
+rep.size = NSSize(width: W, height: H)
+guard let ctx = NSGraphicsContext(bitmapImageRep: rep) else {
+    fail("Grafik-Kontext konnte nicht erstellt werden")
+}
+
+NSGraphicsContext.saveGraphicsState()
+NSGraphicsContext.current = ctx
 
 // --- Hintergrund: diagonaler dunkler Verlauf (oben-links heller -> unten-rechts fast schwarz)
 let bg = NSGradient(colors: [
@@ -27,9 +132,7 @@ bg.draw(in: NSRect(x: 0, y: 0, width: W, height: H), angle: -55)
 let iconSize = 280.0
 let iconX = 70.0
 let iconY = (H - iconSize) / 2
-if let icon = NSImage(contentsOfFile: iconPath) {
-    icon.draw(in: NSRect(x: iconX, y: iconY, width: iconSize, height: iconSize))
-}
+icon.draw(in: NSRect(x: iconX, y: iconY, width: iconSize, height: iconSize))
 
 // --- Textblock rechts
 let textX = iconX + iconSize + 70.0   // = 420
@@ -55,23 +158,24 @@ if let r = titleStr.range(of: ",") {
 }
 let titleLineH = titleFont.ascender - titleFont.descender
 title.draw(at: NSPoint(x: textX, y: H - 180 - titleLineH))
-draw("Webradio-Player für iPhone",
+draw(language.subtitle,
      font: .systemFont(ofSize: 36, weight: .regular),
      color: NSColor(srgbRed: 0.80, green: 0.82, blue: 0.86, alpha: 1),
      topY: 300)
-draw("Songtitel · Verlauf · Titelsuche bei Apple Music & Spotify",
+draw(language.tagline,
      font: .systemFont(ofSize: 26, weight: .medium),
      color: NSColor(srgbRed: 0.21, green: 0.90, blue: 1.0, alpha: 1),  // Black-MIDI-Cyan
      topY: 376)
 
-image.unlockFocus()
+NSGraphicsContext.restoreGraphicsState()
 
 // --- als PNG schreiben
-guard let tiff = image.tiffRepresentation,
-      let rep = NSBitmapImageRep(data: tiff),
-      let png = rep.representation(using: .png, properties: [:]) else {
-    FileHandle.standardError.write("PNG-Erzeugung fehlgeschlagen\n".data(using: .utf8)!)
-    exit(1)
+guard let png = rep.representation(using: .png, properties: [:]) else {
+    fail("PNG-Erzeugung fehlgeschlagen")
 }
-try! png.write(to: URL(fileURLWithPath: outPath))
+do {
+    try png.write(to: URL(fileURLWithPath: outPath))
+} catch {
+    fail("Schreiben fehlgeschlagen (\(outPath)): \(error.localizedDescription)")
+}
 print("geschrieben: \(outPath)")

@@ -2,7 +2,7 @@
 
 **🌐 Sprache / Language:** [English](README.md) · [Deutsch](README.de.md)
 
-![Baby, Mucke!](icons/social-baby-mucke.png)
+![Baby, Mucke!](icons/social-baby-mucke-en.png)
 
 A native iPhone internet-radio player (SwiftUI + AVPlayer) with a "Black MIDI" look: tap a station to play instantly, see the live track title, keep a play history and look songs up on Apple Music or Spotify with one tap. It is the iPhone sibling of the macOS app [Mucke, Baby!](https://github.com/DanielMuellerIR/mucke_baby).
 
