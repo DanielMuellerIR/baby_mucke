@@ -165,6 +165,27 @@ final class PlaylistResolverTests: XCTestCase {
         XCTAssertEqual(result?.absoluteString, "https://origin.example/live.mp3")
     }
 
+    func testResolverParsesOctetStreamAndAlternativePlaylistMIMETypes() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PlaylistResponseProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+
+        let cases: [(String, String)] = [
+            ("https://origin.example/octet-pls.pls", "https://stream.example/octet.aac"),
+            ("https://origin.example/binary-m3u.m3u", "https://cdn.example/radio/octet.mp3"),
+            ("https://origin.example/octet-binary.pls", "https://cdn.example/stream"),
+            ("https://origin.example/scpls.pls", "https://stream.example/scpls.aac"),
+            ("https://origin.example/asf-audio.asx", "https://stream.example/asf-audio.mp3"),
+            ("https://origin.example/wax.asx", "https://stream.example/wax.mp3"),
+            ("https://origin.example/wvx.asx", "https://stream.example/wvx.mp3"),
+        ]
+        for (input, expected) in cases {
+            let result = await PlaylistResolver.resolve(input, session: session)
+            XCTAssertEqual(result?.absoluteString, expected, input)
+        }
+    }
+
 }
 
 private final class PlaylistResponseProtocol: URLProtocol {
@@ -195,6 +216,24 @@ private final class PlaylistResponseProtocol: URLProtocol {
             finalURL = URL(string: "https://cdn.example/\(name)")!
             mime = ["ogg": "application/ogg", "octet": "application/octet-stream", "video": "video/mp4"][name] ?? "text/plain"
             body = name == "status" ? "OK" : (name == "binary" ? "OggS\u{00}\u{02}header" : "plain-looking-media")
+        case "/octet-pls.pls":
+            body = "[playlist]\nNumberOfEntries=1\nFile1=https://stream.example/octet.aac\n"
+            mime = "application/octet-stream"
+        case "/binary-m3u.m3u":
+            body = "#EXTM3U\n../octet.mp3"
+            finalURL = URL(string: "https://cdn.example/radio/lists/stream.m3u")!
+            mime = "binary/octet-stream"
+        case "/octet-binary.pls":
+            body = "OggS\u{00}\u{02}header"
+            finalURL = URL(string: "https://cdn.example/stream")!
+            mime = "application/octet-stream"
+        case "/scpls.pls":
+            body = "[playlist]\nNumberOfEntries=1\nFile1=https://stream.example/scpls.aac\n"
+            mime = "audio/scpls"
+        case "/asf-audio.asx", "/wax.asx", "/wvx.asx":
+            let name = request.url!.deletingPathExtension().lastPathComponent
+            body = "<ASX><ENTRY><REF HREF='https://stream.example/\(name).mp3'/></ENTRY></ASX>"
+            mime = ["asf-audio": "audio/x-ms-asf", "wax": "audio/x-ms-wax", "wvx": "video/x-ms-wvx"][name]!
         default:
             body = "../live.mp3"
             finalURL = URL(string: "https://cdn.example/radio/lists/current.m3u")!

@@ -11,22 +11,27 @@ enum PlaylistResolver {
     }
 
     private enum ResponseKind: Equatable {
-        case hls, m3u, playlist, text, unknown, media
+        case passthrough, m3u, text, other
 
         init(mime: String) {
             switch mime {
-            case "application/vnd.apple.mpegurl": self = .hls
-            case "audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/mpegurl": self = .m3u
-            case "audio/x-scpls", "application/pls+xml", "application/xspf+xml", "video/x-ms-asf": self = .playlist
-            case "", "application/xml": self = .text
-            case "application/ogg", "application/octet-stream", "binary/octet-stream": self = .media
+            case "application/vnd.apple.mpegurl", "application/ogg":
+                self = .passthrough
+            case "audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/mpegurl":
+                self = .m3u
+            case "", "application/xml":
+                self = .text
+            // Gängige PLS-/ASX-Varianten aus dem audio/*-/video/*-Durchreichzweig ausnehmen.
+            case "audio/x-scpls", "audio/scpls", "audio/x-ms-asf", "audio/x-ms-wax",
+                 "video/x-ms-asf", "video/x-ms-wvx":
+                self = .other
             default:
                 if mime.hasPrefix("text/") {
                     self = .text
                 } else if ["audio/", "video/", "image/"].contains(where: mime.hasPrefix) {
-                    self = .media
+                    self = .passthrough
                 } else {
-                    self = .unknown
+                    self = .other
                 }
             }
         }
@@ -82,7 +87,7 @@ enum PlaylistResolver {
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return nil }
             let kind = ResponseKind(mime: http.mimeType?.lowercased() ?? "")
             let finalURL = http.url ?? url
-            if kind == .media || kind == .hls { return (nil, finalURL, kind) }
+            if kind == .passthrough { return (nil, finalURL, kind) }
             var data = Data()
             data.reserveCapacity(65536)
             for try await byte in bytes {
