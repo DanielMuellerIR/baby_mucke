@@ -32,7 +32,7 @@ final class StationStore: ObservableObject {
 
     // codereview-ok: lineare Suche ueber die (kleine) Senderliste ist bewusst so — ein Cache muesste bei jeder Listenaenderung invalidiert werden und waere mehr Komplexitaet als Nutzen (2026-07-08)
     var favorite: Station? {
-        stations.first { $0.favorite }
+        stations.first { $0.favorite && $0.enabled }
     }
 
     var lastPlayed: Station? {

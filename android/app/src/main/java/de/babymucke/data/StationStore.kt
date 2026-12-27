@@ -147,7 +147,7 @@ class StationStore(context: Context) {
         val snapshot = stations.value
         val lastPlayed = lastPlayedId
         return snapshot.firstOrNull { it.id == lastPlayed && it.enabled }
-            ?: snapshot.firstOrNull { it.favorite }?.takeIf { it.enabled }
+            ?: snapshot.firstOrNull { it.favorite && it.enabled }
             ?: snapshot.firstOrNull { it.enabled }
     }
 

@@ -122,6 +122,21 @@ class StationStoreTest {
     }
 
     @Test
+    fun firstEnabledFavoriteWinsUnlessAnotherEnabledStationWasPlayed() = runBlocking {
+        val store = StationStore(testContext).also { it.load() }
+        store.importJson(
+            """[
+                {"name":"Aus","url":"https://off.example","favorite":true,"enabled":false},
+                {"name":"An","url":"https://on.example"},
+                {"name":"Favorit","url":"https://favorite.example","favorite":true}
+            ]"""
+        )
+        assertEquals("Favorit", store.defaultStation()?.name)
+        store.markPlayed(store.stations.value[1].id)
+        assertEquals("An", store.defaultStation()?.name)
+    }
+
+    @Test
     fun upsertKeepsOrderAndConcurrentEditsAndDeleteClearsSelection() = runBlocking {
         original.writeText("[]")
         val store = StationStore(testContext).also { it.load() }

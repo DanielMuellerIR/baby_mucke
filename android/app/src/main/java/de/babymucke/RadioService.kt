@@ -20,6 +20,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import de.babymucke.data.Station
 import de.babymucke.stream.PlaylistResolver
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,7 +119,7 @@ class RadioService : MediaSessionService(), Player.Listener {
         // Fortsetzen per Kopfhörer nach Ablauf der Media3-Nachlaufzeit.
         awaitingForeground = Build.VERSION.SDK_INT >= 35
         player.prepare()
-        if (!awaitingForeground) player.play()
+        if (Build.VERSION.SDK_INT < 35) player.play()
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
@@ -229,7 +230,15 @@ class RadioService : MediaSessionService(), Player.Listener {
     private inner class RemotePlayer : ForwardingPlayer(player) {
         override fun prepare() = Unit
         override fun play() {
-            (now.value.station ?: app.stations.defaultStation())?.let(this@RadioService::play)
+            val request = generation
+            // Ein Medienknopf kann dem ersten Laden der Sender zuvorkommen.
+            // Ein inzwischen gewählter Sender oder Stopp hat Vorrang.
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                app.awaitStations()
+                if (request == generation) {
+                    (now.value.station ?: app.stations.defaultStation())?.let(this@RadioService::play)
+                }
+            }
         }
         override fun pause() = stopRadio()
         override fun stop() = stopRadio()

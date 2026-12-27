@@ -34,7 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,7 +111,7 @@ internal fun HistoryPane(
 
 @Composable
 private fun HistoryMenu(enabled: Boolean, onClear: (HistoryRange) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by remember(enabled) { mutableStateOf(false) }
     Box {
         MidiIconButton(
             icon = Icons.Outlined.MoreHoriz,
@@ -119,7 +119,7 @@ private fun HistoryMenu(enabled: Boolean, onClear: (HistoryRange) -> Unit) {
             onClick = { expanded = true },
             enabled = enabled,
         )
-        DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             HistoryRange.entries.forEach { range ->
                 if (range == HistoryRange.ALL) MidiDivider()
                 DropdownMenuItem(

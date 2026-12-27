@@ -225,6 +225,12 @@ final class StationStoreLogicTests: XCTestCase {
         store.markPlayed(disabledFavorite)
 
         XCTAssertEqual(store.defaultStation?.id, enabled.id)
+
+        let activeFavorite = Station(name: "Favorit", url: "https://radio.example", favorite: true)
+        store.stations.append(activeFavorite)
+        XCTAssertEqual(store.defaultStation?.id, activeFavorite.id)
+        store.markPlayed(enabled)
+        XCTAssertEqual(store.defaultStation?.id, enabled.id)
     }
 
     func testDeleteCurrentStopsAndClearsWithoutActiveFallback() throws {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.ensureActive
 import de.babymucke.data.SongHistory
 import de.babymucke.data.StationStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -31,10 +32,13 @@ class RadioApp : Application() {
     val error = MutableStateFlow<UiError?>(null)
     private val scope = MainScope()
     private val historyLock = Mutex()
+    private lateinit var initialStations: Job
+
+    suspend fun awaitStations() = initialStations.join()
 
     override fun onCreate() {
         super.onCreate()
-        scope.launch { attempt(UiError.STATIONS) { stations.load() } }
+        initialStations = scope.launch { attempt(UiError.STATIONS) { stations.load() } }
         changeHistory { load(); historyLoaded.value = true }
     }
 
