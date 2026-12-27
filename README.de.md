@@ -4,16 +4,16 @@
 
 ![Baby, Mucke!](icons/social-baby-mucke.png)
 
-Ein nativer iPhone-Internetradio-Player (SwiftUI + AVPlayer): Sender antippen und sofort hören, den laufenden Titel sehen, einen Verlauf führen und Songs mit einem Tipp bei Apple Music oder Spotify finden. Baby, Mucke! ist der iPhone-Ableger der macOS-App [Mucke, Baby!](https://github.com/DanielMuellerIR/mucke_baby).
+Baby, Mucke! spielt Internetradio auf dem iPhone. Tippe auf einen Sender, um ihn zu hören. Liefert er Live-Titel, kannst du sie im Verlauf wiederfinden und bei Apple Music oder Spotify suchen. Die Desktop-App heißt [Mucke, Baby!](https://github.com/DanielMuellerIR/mucke_baby).
 
 <p align="center"><img src="icons/screenshot-iphone-de.png" width="300" alt="Senderliste links, Verlauf rechts, Playerleiste unten"></p>
 
 ## Funktionen
 
-- **Sender antippen startet sofort.** Hintergrund-Audio mit Sperrbildschirm- und Fernbedienungs-Steuerung.
-- **Live-Titel** (Interpret / Titel) über einen eingebauten ICY-Metadaten-Leser, mit korrekter Dekodierung von Nicht-UTF-8-Sendern (UTF-8 → Windows-1251 / Shift-JIS → Latin-1).
+- Tippe zum Abspielen auf einen Sender. Die Wiedergabe läuft im Hintergrund und lässt sich über den Sperrbildschirm oder die Fernbedienung steuern.
+- Live-Titel stammen aus den ICY-Metadaten, die der Sender zusammen mit dem Audio liefert. Die App versucht zuerst die deklarierte Zeichenkodierung, dann UTF-8, Windows-1251 oder Shift-JIS nach Heuristik und zuletzt Latin-1.
 - **Verlauf** mit Start-/Endzeit je Titel und Sender, neueste Einträge unten; Einträge nach Alter löschen (älter als 1 Tag / 3 Tage / 1 Woche / 1 Monat) oder alles.
-- **Ein-Tipp-Suche** für den ausgewählten Titel bei Apple Music / Spotify.
+- Öffne eine Suche nach dem ausgewählten Titel bei Apple Music oder Spotify.
 - **Sender verwalten** — anlegen, bearbeiten, löschen, plus JSON-Import / -Export; eine kuratierte Startliste ist enthalten.
 - **Helle und dunkle Black-MIDI-Oberfläche** — in den Einstellungen fest wählbar oder automatisch passend zur iPhone-Systemdarstellung.
 - Playlist-Auflösung für `.pls` / `.m3u` / `.asx` / `.xspf`.
@@ -21,9 +21,9 @@ Ein nativer iPhone-Internetradio-Player (SwiftUI + AVPlayer): Sender antippen un
 
 > Die Wiedergabe nutzt Apples AVFoundation. Auf einem echten iPhone wurden MP3, AAC, Ogg/Opus und Ogg/Vorbis erfolgreich getestet. Bei Ogg-Streams fehlt derzeit der Live-Titel, weil dieser nicht als ICY-Metadatenblock geliefert wird.
 
-## Bauen & starten (Kommandozeile / headless-tauglich)
+## Bauen und starten
 
-Der gesamte Ablauf ist skriptbar — praktisch für Automatisierung und KI-Agenten. Benötigt macOS mit installiertem Xcode.
+Zum Bauen brauchst du macOS mit Xcode 16 oder neuer. Die App läuft ab iOS 17. Für den Simulator und die Tests installiere eine iOS-Simulator-Runtime.
 
 ```bash
 ./build.sh                                            # Release-Build für iPhone-Hardware, unsigniert; letzte Zeile = Pfad zur .app
@@ -32,22 +32,23 @@ Der gesamte Ablauf ist skriptbar — praktisch für Automatisierung und KI-Agent
 ./scripts/run-tests.sh                                # Unit-Tests im iOS-Simulator (wählt Simulator automatisch)
 ```
 
-`build.sh` ist der einheitliche Einstieg aller eigenen Projekte. Ein `install.sh` und ein `release.sh` gibt es hier bewusst nicht: Als iOS-App lässt sich Baby, Mucke! weder nach `/Applications` installieren noch als notarisiertes DMG verteilen; aufs iPhone kommt sie über `scripts/build-device.sh`.
-
-In einem laufenden Simulator installieren und starten:
+In einem laufenden Simulator kannst du die App aus dem Release-Build installieren:
 
 ```bash
-xcrun simctl install booted "$(find ~/Library/Developer/Xcode/DerivedData -name BabyMucke.app -path '*Debug-iphonesimulator*' | head -1)"
+./build.sh --simulator
+xcrun simctl install booted build/DerivedData/Build/Products/Release-iphonesimulator/BabyMucke.app
 xcrun simctl launch booted de.babymucke.BabyMucke
 ```
 
-Auf einem echten iPhone (signiert). Die Apple-Team-ID ist im Xcode-Projekt hinterlegt:
+Wenn du `DERIVED_DATA` gesetzt hast, verwende den Pfad in der letzten Ausgabezeile des Builds.
+
+Zum Installieren auf einem iPhone kopple es mit dem Mac, aktiviere den Entwicklermodus und richte ein Apple-Entwicklerteam ein, das die App signieren kann. Mit `DEVELOPMENT_TEAM` in der Umgebung oder der lokalen Datei `.env` kannst du das Team aus dem Xcode-Projekt überschreiben.
 
 ```bash
-./scripts/build-device.sh                             # baut, signiert und installiert per `xcrun devicectl`
+./scripts/build-device.sh
 ```
 
-Das Geräte-Skript erkennt das angeschlossene iPhone automatisch (oder `IOS_DEVICE="<Name|UDID>"` setzen). Der erste Lauf benötigt ein gekoppeltes/vertrautes Gerät und aktivierten Entwicklermodus.
+Das Skript wählt das Gerät automatisch, wenn genau eines verbunden ist. Bei mehreren Geräten gibst du den Namen oder die UDID mit `IOS_DEVICE` an. Ohne eindeutiges Ziel baut das Skript die signierte App und zeigt den Befehl für die manuelle Installation. Verwende den unsignierten Geräte-Build aus `./build.sh`, um die Kompilierung zu prüfen.
 
 ## Daten
 
@@ -60,18 +61,12 @@ Sender und Verlauf liegen als editierbares JSON in der App-Sandbox:
 
 Beim ersten Start wird die Senderliste aus der gebündelten `BabyMucke/Resources/seed-stations.json` befüllt.
 
-## Fremdbestandteile & Lizenz
+Die App verbindet sich für die Wiedergabe und die Playlist-Auflösung mit dem gewählten Sender. Für Live-Titel verwendet sie eine zweite Verbindung zur aufgelösten Stream-Adresse. Beim Öffnen eines Musiklinks erhält Apple Music oder Spotify den ausgewählten Titel als Suchbegriff. Sender und Verlauf bleiben lokal gespeichert.
 
-- **Keine Fremdbibliotheken** eingebettet — die Wiedergabe nutzt Apples **AVFoundation**.
-- Die mitgelieferte **Senderliste** enthält nur öffentlich bekannte Stream-Adressen (reine Sachinformation, kein urheberrechtlich geschützter Inhalt); die Streams selbst gehören den jeweiligen Sendern.
-- Das App-Icon wurde lokal erzeugt; die Oberfläche nutzt Systemschriften (nicht mitgeliefert).
+## Fremdbestandteile und Lizenz
 
-**Lizenz:** [MIT](LICENSE).
+Die Wiedergabe nutzt Apples AVFoundation. Die Oberfläche verwendet Systemschriften. Die App enthält das eigene Symbol, den Black-MIDI-Hintergrund und die Startliste mit Sendernamen und Stream-Adressen. Die Audiodaten kommen als Streams von den Sendern.
 
-## Voraussetzungen
+Für das Projekt gilt die [MIT-Lizenz](LICENSE).
 
-iOS **17+**. Build mit Xcode 16+ auf macOS und installierter iOS-Simulator-Runtime.
-
----
-
-*Status: privates Projekt. iPhone-Ableger der macOS-App [Mucke, Baby!](https://github.com/DanielMuellerIR/mucke_baby).*
+[Änderungen](CHANGELOG.md)
