@@ -94,3 +94,5 @@ Playback and playlist resolution connect to the selected station. HTTP-only stat
 Android uses Kotlin, Jetpack Compose, AndroidX Media3 and OkHttp. The iPhone app uses SwiftUI and AVFoundation. The app uses system fonts and bundles the app’s icon, Black MIDI background and starter list of station names and stream URLs. Audio is streamed from broadcasters.
 
 The project is licensed under [MIT](LICENSE).
+
+[Change history](CHANGELOG.md)

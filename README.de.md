@@ -94,3 +94,5 @@ Die App verbindet sich für die Wiedergabe und die Playlist-Auflösung mit dem g
 Unter Android kommen Kotlin, Jetpack Compose, AndroidX Media3 und OkHttp zum Einsatz, auf dem iPhone SwiftUI und AVFoundation. Die Oberfläche verwendet Systemschriften. Die App enthält das eigene Symbol, den Black-MIDI-Hintergrund und die Startliste mit Sendernamen und Stream-Adressen. Die Audiodaten kommen als Streams von den Sendern.
 
 Für das Projekt gilt die [MIT-Lizenz](LICENSE).
+
+[Änderungen](CHANGELOG.md)
