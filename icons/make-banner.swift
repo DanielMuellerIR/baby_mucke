@@ -6,8 +6,8 @@
 // Aufruf:
 //   swift make-banner.swift [--lang de|en] [--] [ICON_PNG] [OUT_PNG]
 // Defaults:
-//   --lang de: app-icon-brushed-s123.png -> social-baby-mucke.png
-//   --lang en: app-icon-brushed-s123.png -> social-baby-mucke-en.png
+//   --lang de: ../BabyMucke/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png -> social-baby-mucke.png
+//   --lang en: ../BabyMucke/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png -> social-baby-mucke-en.png
 import AppKit
 
 enum BannerLanguage: String {
@@ -16,8 +16,8 @@ enum BannerLanguage: String {
 
     var subtitle: String {
         switch self {
-        case .de: return "Webradio-Player für iPhone"
-        case .en: return "Internet radio player for iPhone"
+        case .de: return "Webradio für iPhone und Android"
+        case .en: return "Internet radio for iPhone and Android"
         }
     }
 
@@ -76,7 +76,7 @@ guard positional.count <= 2 else {
     fail("Zu viele Argumente (erwartet: [--lang de|en] [--] [ICON_PNG] [OUT_PNG])")
 }
 
-let iconPath = positional.count > 0 ? positional[0] : "app-icon-brushed-s123.png"
+let iconPath = positional.count > 0 ? positional[0] : "../BabyMucke/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
 let outPath  = positional.count > 1 ? positional[1] : language.defaultOutput
 
 let iconURL = URL(fileURLWithPath: iconPath).standardizedFileURL.resolvingSymlinksInPath()
@@ -132,7 +132,11 @@ bg.draw(in: NSRect(x: 0, y: 0, width: W, height: H), angle: -55)
 let iconSize = 280.0
 let iconX = 70.0
 let iconY = (H - iconSize) / 2
-icon.draw(in: NSRect(x: iconX, y: iconY, width: iconSize, height: iconSize))
+let frame = NSRect(x: iconX, y: iconY, width: iconSize, height: iconSize)
+NSGraphicsContext.saveGraphicsState()
+NSBezierPath(roundedRect: frame, xRadius: 60, yRadius: 60).addClip()
+icon.draw(in: frame)
+NSGraphicsContext.restoreGraphicsState()
 
 // --- Textblock rechts
 let textX = iconX + iconSize + 70.0   // = 420

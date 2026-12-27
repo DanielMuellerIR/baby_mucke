@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Baby, Mucke!</string>
+
+    <string name="stations_heading">SENDER</string>
+    <string name="no_stations">Keine Sender</string>
+    <string name="edit_station">Sender bearbeiten</string>
+    <string name="edit_stations">Sender bearbeiten</string>
+    <string name="edit_done">Bearbeiten beenden</string>
+    <string name="add_station">Sender anlegen</string>
+    <string name="station_name">Name</string>
+    <string name="station_url">Stream-URL</string>
+    <string name="station_enabled">Aktiv</string>
+    <string name="station_inactive">Inaktiv</string>
+    <string name="invalid_url">Bitte eine gültige HTTP- oder HTTPS-URL eingeben.</string>
+    <string name="import_stations">Sender importieren</string>
+    <string name="export_stations">Sender exportieren</string>
+    <string name="import_stations_title">Senderliste importieren</string>
+    <string name="confirm_import">Die importierte Liste ersetzt deine aktuelle Senderliste.</string>
+    <string name="replace">Ersetzen</string>
+
+    <string name="history_heading">VERLAUF</string>
+    <string name="no_history">Noch kein Verlauf</string>
+    <string name="history_options">Verlauf-Optionen</string>
+    <string name="clear_history_day">Älter als 1 Tag löschen</string>
+    <string name="clear_history_three_days">Älter als 3 Tage löschen</string>
+    <string name="clear_history_week">Älter als 1 Woche löschen</string>
+    <string name="clear_history_month">Älter als 1 Monat löschen</string>
+    <string name="clear_history_all">Gesamten Verlauf löschen</string>
+    <string name="apple_music">Apple Music</string>
+    <string name="apple_music_short">Music</string>
+    <string name="spotify">Spotify</string>
+
+    <string name="select_station">Sender auswählen</string>
+    <string name="playback_start">Wiedergabe starten</string>
+    <string name="playback_stop">Wiedergabe stoppen</string>
+    <string name="status_ready">Bereit</string>
+    <string name="status_loading">Lade …</string>
+    <string name="status_playing">Wiedergabe</string>
+    <string name="status_stopped">Gestoppt</string>
+    <string name="status_stream_error">Stream nicht abspielbar</string>
+
+    <string name="settings">Einstellungen</string>
+    <string name="appearance_heading">Darstellung</string>
+    <string name="appearance_auto">Automatisch</string>
+    <string name="appearance_light">Hell</string>
+    <string name="appearance_dark">Dunkel</string>
+    <string name="appearance_hint">Automatisch folgt der Systemeinstellung deines Geräts.</string>
+
+    <string name="error_title">Aktion fehlgeschlagen</string>
+    <string name="error_stations">Die Senderliste konnte nicht gespeichert werden.</string>
+    <string name="error_history">Der Verlauf konnte nicht geändert werden.</string>
+    <string name="error_import">Diese Datei konnte nicht als Senderliste importiert werden.</string>
+    <string name="error_export">Die Senderliste konnte nicht exportiert werden.</string>
+    <string name="error_open_link">Die Musiksuche konnte nicht geöffnet werden.</string>
+    <string name="error_player">Der Audiodienst ist nicht verfügbar.</string>
+
+    <string name="save">Sichern</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="delete">Löschen</string>
+    <string name="done">Fertig</string>
+    <string name="ok">OK</string>
+    <string name="importing_stations">Senderliste wird importiert…</string>
+</resources>

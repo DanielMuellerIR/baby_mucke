@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Baby, Mucke!</string>
+
+    <string name="stations_heading">STATIONS</string>
+    <string name="no_stations">No stations</string>
+    <string name="edit_station">Edit station</string>
+    <string name="edit_stations">Edit stations</string>
+    <string name="edit_done">Finish editing</string>
+    <string name="add_station">Add station</string>
+    <string name="station_name">Name</string>
+    <string name="station_url">Stream URL</string>
+    <string name="station_enabled">Active</string>
+    <string name="station_inactive">Inactive</string>
+    <string name="invalid_url">Enter a valid HTTP or HTTPS URL.</string>
+    <string name="import_stations">Import stations</string>
+    <string name="export_stations">Export stations</string>
+    <string name="import_stations_title">Import station list</string>
+    <string name="confirm_import">The imported list will replace your current station list.</string>
+    <string name="replace">Replace</string>
+
+    <string name="history_heading">HISTORY</string>
+    <string name="no_history">No listening history yet</string>
+    <string name="history_options">History options</string>
+    <string name="clear_history_day">Delete entries older than 1 day</string>
+    <string name="clear_history_three_days">Delete entries older than 3 days</string>
+    <string name="clear_history_week">Delete entries older than 1 week</string>
+    <string name="clear_history_month">Delete entries older than 1 month</string>
+    <string name="clear_history_all">Delete all history</string>
+    <string name="apple_music">Apple Music</string>
+    <string name="apple_music_short">Music</string>
+    <string name="spotify">Spotify</string>
+
+    <string name="select_station">Select a station</string>
+    <string name="playback_start">Start playback</string>
+    <string name="playback_stop">Stop playback</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_loading">Loading…</string>
+    <string name="status_playing">Playing</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="status_stream_error">Stream could not be played</string>
+
+    <string name="settings">Settings</string>
+    <string name="appearance_heading">Appearance</string>
+    <string name="appearance_auto">Automatic</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="appearance_hint">Automatic follows the appearance set on your device.</string>
+
+    <string name="error_title">Action failed</string>
+    <string name="error_stations">The station list could not be saved.</string>
+    <string name="error_history">The history could not be updated.</string>
+    <string name="error_import">This file could not be imported as a station list.</string>
+    <string name="error_export">The station list could not be exported.</string>
+    <string name="error_open_link">The music search could not be opened.</string>
+    <string name="error_player">The audio service is unavailable.</string>
+
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="done">Done</string>
+    <string name="ok">OK</string>
+    <string name="importing_stations">Importing station list…</string>
+</resources>

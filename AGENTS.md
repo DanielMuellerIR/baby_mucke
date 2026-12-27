@@ -1,13 +1,29 @@
 # Baby, Mucke! — Projektplan
 
-Stand: 2026-08-20
+Stand: 2026-12-27
 
 ## Typ & Zweck
 - **Typ:** GUI-App
-- **Zweck:** Internetradio-App fürs iPhone (Sender, Playback, Now-Playing, Verlauf) — iOS-Ableger von „Mucke, Baby!".
-- **Plattform:** iOS
+- **Zweck:** Internetradio-App für iPhone und Android (Sender, Playback, Now-Playing, Verlauf) — mobiler Ableger von „Mucke, Baby!".
+- **Plattformen:** iOS 17+, Android 8+
 
-## Aktueller Status
+## Android und gemeinsame Grundlagen
+
+- `android/` enthält die native App in Kotlin mit Jetpack Compose. Die Release-APK entsteht mit
+  `./build.sh --android`. Einrichtung, Signatur und Tests stehen in [README.de.md](README.de.md).
+  Schlüssel gehören nicht ins Repo. Bei Updates immer dieselbe Signatur verwenden.
+- `VERSION`, Senderliste, Black-MIDI-Hintergrund und ICY-Testdaten in `TestData/` sind gemeinsam.
+  Android liest die Versionsnummer beim Build und bildet daraus den versionCode.
+  Das iPhone-Icon und die adaptive Android-Vordergrundgrafik zeigen dasselbe Lautsprechermotiv.
+- `RadioService` hält Media3-Player und MediaSession über die Activity hinaus am Leben.
+  `RadioSource` löst Playlists im Ladepfad auf. `StreamMetadata` liest ICY im Audiostream.
+  Sender liegen als JSON, der lokale Verlauf in SQLite vor. Beim Anpassen der Fensterbreite
+  und Schriftgröße wechselt die Oberfläche zwischen zwei Spalten und Reitern.
+- Ein gemeinsamer Rust-Kern lohnt sich derzeit nicht. Wiedergabe, Lebenszyklus und Oberfläche
+  nutzen die Plattform-APIs. Für die wenigen gemeinsamen Parser würde Rust zwei zusätzliche
+  Sprachbrücken und native Builds pro Architektur erfordern. Bei mehr geteilter Logik neu prüfen.
+
+## Aktueller Status auf dem iPhone
 
 - Git-Repo unter `~/git/baby_mucke` ist initialisiert, Branch `main`.
 - Die App-Version steht in [VERSION](VERSION) und als `MARKETING_VERSION` im [Xcode-Projekt](BabyMucke.xcodeproj/project.pbxproj).
@@ -26,7 +42,7 @@ Stand: 2026-08-20
   Verlauf, Apple-Music-/Spotify-Suchlinks, Black-MIDI-SwiftUI-Oberflaeche, Background-Audio-
   Plist-Eintrag und Remote-Command-Grundlage.
 - UI-Stand 2026-06-17: kompakte Zwei-Spalten-Ansicht mit Senderliste links, Verlauf rechts,
-  Playerleiste oben, gemeinsamem Verlauf-Aktionsbereich und Sender-Edit-/Import-/Export-Grundlage.
+  Playerleiste unten, gemeinsamem Verlauf-Aktionsbereich und Sender-Edit-/Import-/Export-Grundlage.
 - Bestehende Installationen mit der alten unberuehrten 4-Sender-Demoliste werden einmalig auf
   `seed-stations.json` migriert; bearbeitete Nutzerlisten bleiben erhalten.
 - Geprueft: `./scripts/build-simulator.sh` sowie Simulator-Screenshots auf iPhone 17 und iPhone 17e.
@@ -35,7 +51,7 @@ Stand: 2026-08-20
 
 - Anzeigename: **Baby, Mucke!**
 - Kurzname / Ordner: `baby_mucke`
-- Plattform: iPhone, Hochformat zuerst.
+- Handys im Hochformat zuerst, auf Android auch Tablets und Querformat.
 - Ursprung: iPhone-Ableger von `../mucke_baby` ("Mucke, Baby!").
 - Design: feste **Black MIDI**-Designsprache, als helle und dunkle Darstellung.
 - Nicht im MVP: Aufnahmefunktion, Visualizer, weitere Themes, Mac-Menueleistenmodus.
@@ -44,16 +60,16 @@ Stand: 2026-08-20
 ## Grundannahmen
 
 - Die Antwort auf offene Fachfragen ist standardmaessig: **wie in der Mac-App**.
-- UI-Sprache: Deutsch (Quellsprache) und Englisch, lokalisiert ueber `BabyMucke/Localizable.xcstrings`; folgt der Systemsprache.
+- UI-Sprache: Deutsch (Quellsprache) und Englisch, lokalisiert ueber `BabyMucke/Localizable.xcstrings` und Android-Stringressourcen; folgt der Systemsprache.
 - Senderdaten bleiben kompatibel zur Mac-App (`Station`/`SeedStation`, JSON).
 - `BabyMucke/Resources/seed-stations.json` ist die gebuendelte Default-Senderliste und wird
   absichtlich mit dem Projekt verteilt.
-- ICY-Metadaten werden wie in der Mac-App separat gelesen, weil Player-Frameworks Live-Stream-Titel
+- Auf dem iPhone werden ICY-Metadaten wie in der Mac-App separat gelesen, weil Player-Frameworks Live-Stream-Titel
   nicht verlaesslich als Now-Playing-Metadaten liefern.
-- Verlauf ist lokal auf dem iPhone; kein Sync im MVP.
+- Verlauf ist lokal auf dem jeweiligen Gerät; kein Sync im MVP.
 - App-Lautstaerkeregler wird im iPhone-MVP weggelassen. iOS-Nutzer verwenden Systemlautstaerke.
 
-## Wichtigste Entscheidung vor Umsetzung
+## iPhone-Entscheidungen
 
 ### Audio-Engine
 
@@ -119,7 +135,7 @@ Stand nach On-Device-Test (2026-07-08, echtes iPhone):
   Layout-Traeger.
 - iPad/quer spaeter optional als Zwei-Spalten-Layout; iPhone-Hochformat ist zuerst massgeblich.
 
-## Technische Architektur
+## Technische Architektur auf dem iPhone
 
 - `BabyMuckeApp.swift` — SwiftUI-App-Einstieg, globale Stores.
 - `Models.swift` — `Station`, `SeedStation`, `AppInfo`.
@@ -185,7 +201,9 @@ Stand nach On-Device-Test (2026-07-08, echtes iPhone):
 - [AGENTS.md](AGENTS.md) — Projektprofil, Arbeitsregeln und dieses Datei-Verzeichnis.
 - [README.de.md](README.de.md) — Projekt-Einstieg und Nutzerdokumentation.
 - [README.md](README.md) — Projekt-Einstieg und Nutzerdokumentation.
-- `build.sh` — Release-Build ohne Signatur (xcodebuild), Ergebnispfad als letzte Zeile.
+- `build.sh` — Release-Build ohne Signatur (Xcode oder Gradle), Ergebnispfad als letzte Zeile.
+- `android/` — Android-App, Gradle Wrapper, Logik- und Gerätetests.
+- `TestData/` — gemeinsame Testfälle für Swift und Kotlin.
 - `BabyMucke/` — Projektbestandteil; Details stehen im Code bzw. in der verlinkten Dokumentation.
 - `BabyMucke.xcodeproj/` — Projektbestandteil; Details stehen im Code bzw. in der verlinkten Dokumentation.
 - `BabyMuckeTests/` — Projektbestandteil; Details stehen im Code bzw. in der verlinkten Dokumentation.

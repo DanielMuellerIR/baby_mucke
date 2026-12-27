@@ -14,3 +14,10 @@ xcuserdata/
 
 # Generierte Programmier-Statistik (regenerierbar, nicht versionieren).
 STATS.md
+
+# Lokale Android-Pakete und Signaturdateien
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12

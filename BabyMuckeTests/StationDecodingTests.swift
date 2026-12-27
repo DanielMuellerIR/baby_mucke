@@ -74,3 +74,19 @@ final class StationDecodingTests: XCTestCase {
     }
 
 }
+
+extension StationDecodingTests {
+    func testSharedICYExamples() throws {
+        struct Example: Decodable {
+            let bytes: [UInt8]
+            let charset: String?
+            let title: String
+        }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "icy", withExtension: "json"))
+        let cases = try JSONDecoder().decode([Example].self, from: Data(contentsOf: url))
+        XCTAssertFalse(cases.isEmpty)
+        for example in cases {
+            XCTAssertEqual(ICYMetadataReader.decodeICY(example.bytes, charset: example.charset), example.title)
+        }
+    }
+}

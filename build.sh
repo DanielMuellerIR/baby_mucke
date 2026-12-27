@@ -1,31 +1,27 @@
 #!/usr/bin/env bash
-# build.sh — Release-Build der iOS-App „Baby, Mucke!" ohne Signatur.
-#
-# Einheitlicher Einstieg wie in allen eigenen Projekten (Regel vom 2026-09-11:
-# build.sh liegt an der Repo-Wurzel). install.sh und release.sh fehlen hier
-# absichtlich: Das ist eine iOS-App. Sie laesst sich nicht nach /Applications
-# installieren und nicht als notarisiertes DMG verteilen. Aufs iPhone kommt sie
-# per Sideload ueber scripts/build-device.sh, in den Simulator ueber
-# scripts/build-simulator.sh.
+# build.sh — Release-Build der mobilen App „Baby, Mucke!" ohne Signatur.
 #
 # Aufruf:
-#   ./build.sh               # Release fuer iPhone-Hardware (arm64), unsigniert
+#   ./build.sh               # Release fuer iPhone-Hardware (arm64)
 #   ./build.sh --simulator   # Release fuer den iOS-Simulator
+#   ./build.sh --android     # Android-Release-APK
 #
-# Was das Skript tut: xcodebuild mit Konfiguration Release, Code-Signing
-# abgeschaltet (CODE_SIGNING_ALLOWED=NO). Dadurch braucht der Build weder
-# Zertifikat noch Team noch Bereitstellungsprofil und laeuft auf jedem Mac mit
-# Xcode. Das fertige Bundle ist folglich NICHT signiert und startet so auf
-# keinem iPhone — es belegt nur, dass der Release-Stand kompiliert.
-#
-# Ausgabe: Das vollstaendige xcodebuild-Protokoll landet in build/build.log.
-# Auf stdout steht als LETZTE Zeile der Pfad zum fertigen .app-Bundle, damit
-# andere Skripte ihn mit `./build.sh | tail -1` abgreifen koennen.
-# Exit 0 = gebaut; sonst der Exit-Code von xcodebuild.
+# Die letzte stdout-Zeile nennt den Pfad zur App oder APK. iOS legt das
+# xcodebuild-Protokoll in build/build.log ab. Zur Installation auf einem
+# iPhone scripts/build-device.sh verwenden. Android benoetigt vor der
+# Installation eine Signatur, siehe README.de.md.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
+
+if [[ $# == 1 && "$1" == --android ]]; then
+    cd android
+    ./gradlew :app:assembleRelease
+    printf '%s\n' "$PWD/app/build/outputs/apk/release/app-release-unsigned.apk"
+    exit 0
+fi
+
 # DEVELOPER_DIR nur fuer diesen Prozess setzen; die xcode-select-Einstellung
 # des Macs bleibt unangetastet (wie in scripts/build-simulator.sh).
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -39,11 +35,11 @@ for arg in "$@"; do
             PLATFORM_SUFFIX="iphonesimulator"
             ;;
         -h|--help)
-            sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
-            echo "FEHLER: Unbekannte Option: $arg (erlaubt: --simulator)" >&2
+            echo "FEHLER: Unbekannte Option: $arg (erlaubt: --simulator oder --android)" >&2
             exit 2
             ;;
     esac
