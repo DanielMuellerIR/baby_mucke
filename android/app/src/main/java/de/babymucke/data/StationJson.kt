@@ -15,8 +15,8 @@ internal data class DecodedStations(val stations: List<Station>, val needsIdMigr
 
 internal const val MAX_STATION_JSON_BYTES = 4 * 1024 * 1024
 internal const val MAX_STATIONS = 5_000
-private const val MAX_NAME_LENGTH = 512
-private const val MAX_URL_LENGTH = 8_192
+internal const val MAX_NAME_LENGTH = 512
+internal const val MAX_URL_LENGTH = 8_192
 
 internal fun decodeStationImport(input: InputStream, checkActive: () -> Unit): List<Station> =
     decodeStations(StationImportStream(input, checkActive), enforceImportLimits = true).stations

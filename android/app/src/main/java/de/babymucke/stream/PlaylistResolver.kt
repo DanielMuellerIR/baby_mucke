@@ -109,7 +109,29 @@ class PlaylistResolver(client: OkHttpClient) {
         if (isHls(url) || kind == ResponseKind.HLS) return ProbeResult.Media(url, hls = true)
         if (kind == ResponseKind.MEDIA) return ProbeResult.Media(url)
 
-        val body = response.body?.let { readText(it.source()) } ?: return ProbeResult.Media(url)
+        val source = response.body?.source() ?: return ProbeResult.Media(url)
+        return parsePlaylist(source, url, originalUrl, kind)
+    }
+
+    // Auch ein endungsloser Einstieg kann eine gewöhnliche Senderliste sein.
+    // Eine Vorschau lässt die Audiobytes für den Player unangetastet.
+    internal fun detectPlaylist(response: Response): ResolvedStream? {
+        if (!response.isSuccessful) return null
+        val url = response.request.url
+        val type = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
+        val kind = responseKind(type)
+        if (kind == ResponseKind.HLS || isHls(url)) return url.toStream(hls = true)
+        if (kind != ResponseKind.M3U && !response.peekBody(10).string().startsWith("#EXTM3U")) return null
+        val source = response.body?.source()?.peek() ?: return null
+        val result = parsePlaylist(source, url, url, ResponseKind.M3U)
+        if (result.hls) return url.toStream(hls = true)
+        return result.reference?.url?.takeUnless { it.requestUrl() == url.requestUrl() }?.toStream()
+    }
+
+    private fun parsePlaylist(
+        source: BufferedSource, url: HttpUrl, originalUrl: HttpUrl, kind: ResponseKind,
+    ): ProbeResult.Media {
+        val body = readText(source) ?: return ProbeResult.Media(url)
         val lines = body.lineSequence().map { it.trim(::isPlaylistWhitespace) }.toList()
         if (lines.any { it.startsWith("#EXT-X-") }) return ProbeResult.Media(url, hls = true)
         val pathSuggestsM3u = kind == ResponseKind.TEXT &&
@@ -120,10 +142,24 @@ class PlaylistResolver(client: OkHttpClient) {
 
     private fun readText(source: BufferedSource): String? {
         // Auch Server, die Range ignorieren, liefern höchstens den Kopf der Antwort.
+        // Eine UTF-16-BOM vor XML erklärt die Nullbytes im ersten Tag.
+        // Für alle anderen Antworten gilt weiterhin der frühe Binärabbruch.
+        if (source.request(2)) {
+            val bom = source.peek().readShort().toInt() and 0xffff
+            if (bom == 0xfeff || bom == 0xfffe) {
+                val charset = if (bom == 0xfeff) Charsets.UTF_16BE else Charsets.UTF_16LE
+                source.skip(2)
+                val available = (MAX_BYTES - 2).toLong()
+                source.request(available)
+                val bytes = source.readByteArray(minOf(available, source.buffer.size))
+                val xml = String(bytes, charset).trimStart(::isPlaylistWhitespace)
+                return xml.takeIf { it.startsWith('<') && it.none(::isBinaryControl) }
+            }
+        }
         val data = ByteArrayOutputStream(MAX_BYTES)
         while (data.size() < MAX_BYTES && !source.exhausted()) {
             val byte = source.readByte().toInt() and 0xff
-            if ((byte < 32 && byte != 9 && byte != 10 && byte != 13) || byte == 127) return null
+            if (isBinaryControl(byte.toChar())) return null
             data.write(byte)
         }
         val bytes = data.toByteArray()
@@ -271,6 +307,8 @@ class PlaylistResolver(client: OkHttpClient) {
         val REDIRECT_CODES = setOf(300, 301, 302, 303, 307, 308)
         val PLS_FILE_KEY = Regex("file[0-9]+", RegexOption.IGNORE_CASE)
 
+        fun isBinaryControl(char: Char) = (char < ' ' && char !in "\t\n\r") || char.code == 127
+
         fun isPlaylistWhitespace(char: Char): Boolean = char.isWhitespace() || char == '\uFEFF'
 
         fun hasPathSyntax(value: String): Boolean =
@@ -294,7 +332,7 @@ class PlaylistResolver(client: OkHttpClient) {
             "application/vnd.apple.mpegurl" -> ResponseKind.HLS
             "application/ogg" -> ResponseKind.MEDIA
             "audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/mpegurl" -> ResponseKind.M3U
-            "", "application/xml" -> ResponseKind.TEXT
+            "", "application/xml", "application/octet-stream", "binary/octet-stream" -> ResponseKind.TEXT
             "audio/x-scpls", "audio/scpls", "audio/x-ms-asf", "audio/x-ms-wax",
             "video/x-ms-asf", "video/x-ms-wvx" -> ResponseKind.OTHER
             else -> when {

@@ -96,7 +96,7 @@ internal fun StationPane(
             }
             items(stations, key = { it.id }) { station ->
                 val current = state.current?.id == station.id
-                StationRow(station, current, editing, canEdit = !state.saving, title = state.title) {
+                StationRow(station, current, editing, enabled = if (editing) !state.saving else state.playerReady, title = state.title) {
                     val playing = state.playback == Playback.PLAYING || state.playback == Playback.LOADING
                     if (editing || !current || !playing) onStation(station)
                 }
@@ -136,15 +136,15 @@ private fun StationRow(
     station: Station,
     current: Boolean,
     editing: Boolean,
-    canEdit: Boolean,
+    enabled: Boolean,
     title: String,
     onClick: () -> Unit,
 ) {
     val colors = LocalMidiColors.current
     val interaction = if (editing) {
-        Modifier.clickable(enabled = canEdit, role = Role.Button, onClick = onClick)
+        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     } else {
-        Modifier.selectable(selected = current, role = Role.Button, onClick = onClick)
+        Modifier.selectable(selected = current, enabled = enabled, role = Role.Button, onClick = onClick)
     }
     val inactive = if (station.enabled) Modifier else {
         val label = stringResource(R.string.station_inactive)

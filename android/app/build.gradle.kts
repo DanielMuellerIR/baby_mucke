@@ -7,6 +7,13 @@ plugins {
 val appVersion = providers.fileContents(rootProject.layout.projectDirectory.file("../VERSION")).asText.get().trim()
 val (major, minor, patch) = appVersion.split('.').map(String::toInt)
 
+val sharedAssets = tasks.register<Sync>("prepareSharedAssets") {
+    from("../../BabyMucke/Resources/seed-stations.json")
+    from("../../LICENSE", "../../PRIVACY.md", "../THIRD_PARTY.md")
+    from("../licenses") { into("licenses") }
+    into(layout.buildDirectory.dir("generated/sharedAssets"))
+}
+
 val sharedResources = tasks.register<Sync>("prepareSharedResources") {
     from("../../BabyMucke/Assets.xcassets/BlackMidiBackground.imageset/bg-cyber.png") {
         into("drawable-nodpi")
@@ -32,7 +39,7 @@ android {
 
     sourceSets {
         getByName("main") {
-            assets.srcDir("../../BabyMucke/Resources")
+            assets.srcDir(layout.buildDirectory.dir("generated/sharedAssets"))
             res.srcDir(layout.buildDirectory.dir("generated/sharedRes"))
         }
         getByName("test").resources.srcDir("../../TestData")
@@ -55,7 +62,7 @@ android {
     }
 }
 
-tasks.named("preBuild") { dependsOn(sharedResources) }
+tasks.named("preBuild") { dependsOn(sharedResources, sharedAssets) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))

@@ -177,6 +177,8 @@ fun RadioScreen(state: RadioUi, actions: RadioActions) {
             SettingsDialog(
                 current = state.appearance,
                 onChoose = actions::setAppearance,
+                onPrivacy = actions::openPrivacy,
+                onLegalNotice = actions::openLegalNotice,
                 onDismiss = { showingSettings = false },
             )
         }
@@ -184,7 +186,7 @@ fun RadioScreen(state: RadioUi, actions: RadioActions) {
             ImportConfirmation(onDecision = actions::confirmImport)
         }
         if (state.importing) ImportProgress(onCancel = actions::cancelImport)
-        state.error?.let { ErrorDialog(it, onDismiss = actions::dismissError) }
+        state.error?.let { ErrorDialog(it, onDismiss = actions::dismissError, onRetry = actions::retryLoading) }
     }
 }
 

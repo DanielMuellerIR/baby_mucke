@@ -29,7 +29,9 @@ class StationStore(context: Context) {
     private val io = Mutex()
     private val selection = Any()
     private val mutableStations = MutableStateFlow<List<Station>>(emptyList())
-    private var loaded = false
+    @Volatile
+    internal var loaded = false
+        private set
 
     @Volatile
     private var lastPlayedId: String? = null
@@ -104,11 +106,11 @@ class StationStore(context: Context) {
         }
     }
 
-    // Die Aufrufer öffnen und schließen die Streams des System-Dateidialogs.
+    // Der Store übernimmt den Stream und schließt ihn vor dem ersten Schreibzugriff.
     suspend fun importFrom(input: InputStream): Unit = withContext(Dispatchers.IO) {
         val context = currentCoroutineContext()
         val checkActive = { context.ensureActive() }
-        val cleaned = decodeStationImport(input, checkActive).mapNotNull { station ->
+        val cleaned = input.use { decodeStationImport(it, checkActive) }.mapNotNull { station ->
             val name = station.name.trim()
             val url = station.url.trim()
             if (name.isEmpty() || !isPlayable(url)) null else station.copy(name = name, url = url)

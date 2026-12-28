@@ -65,6 +65,10 @@ struct SettingsView: View {
                 } footer: {
                     Text("Automatisch folgt der Systemeinstellung des iPhones.")
                 }
+                Section {
+                    Link("Datenschutzhinweise", destination: URL(string: "https://github.com/DanielMuellerIR/baby_mucke/blob/main/PRIVACY.md")!)
+                    Link("Impressum", destination: URL(string: "https://dm0.de/impressum.html")!)
+                }
             }
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)

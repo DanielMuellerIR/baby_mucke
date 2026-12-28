@@ -52,7 +52,7 @@
     <string name="error_history">Der Verlauf konnte nicht geändert werden.</string>
     <string name="error_import">Diese Datei konnte nicht als Senderliste importiert werden.</string>
     <string name="error_export">Die Senderliste konnte nicht exportiert werden.</string>
-    <string name="error_open_link">Die Musiksuche konnte nicht geöffnet werden.</string>
+    <string name="error_open_link">Der Link konnte nicht geöffnet werden.</string>
     <string name="error_player">Der Audiodienst ist nicht verfügbar.</string>
 
     <string name="save">Sichern</string>
@@ -61,4 +61,9 @@
     <string name="done">Fertig</string>
     <string name="ok">OK</string>
     <string name="importing_stations">Senderliste wird importiert…</string>
+    <string name="error_loading">Sender oder Verlauf konnten nicht geladen werden. Prüfe den freien Speicher und versuche es erneut.</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="field_limit">Zeichenlimit: %1$d</string>
+    <string name="privacy">Datenschutzhinweise</string>
+    <string name="legal_notice">Impressum</string>
 </resources>

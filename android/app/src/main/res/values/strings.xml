@@ -52,7 +52,7 @@
     <string name="error_history">The history could not be updated.</string>
     <string name="error_import">This file could not be imported as a station list.</string>
     <string name="error_export">The station list could not be exported.</string>
-    <string name="error_open_link">The music search could not be opened.</string>
+    <string name="error_open_link">Could not open the link.</string>
     <string name="error_player">The audio service is unavailable.</string>
 
     <string name="save">Save</string>
@@ -61,4 +61,9 @@
     <string name="done">Done</string>
     <string name="ok">OK</string>
     <string name="importing_stations">Importing station list…</string>
+    <string name="error_loading">Could not load stations or history. Check available storage and try again.</string>
+    <string name="retry">Retry</string>
+    <string name="field_limit">Character limit: %1$d</string>
+    <string name="privacy">Privacy information</string>
+    <string name="legal_notice">Legal notice</string>
 </resources>

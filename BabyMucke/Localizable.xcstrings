@@ -21,6 +21,26 @@
         }
       }
     },
+    "Datenschutzhinweise" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy information"
+          }
+        }
+      }
+    },
+    "Impressum" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legal notice"
+          }
+        }
+      }
+    },
     "Älter als 1 Monat löschen" : {
       "localizations" : {
         "en" : {

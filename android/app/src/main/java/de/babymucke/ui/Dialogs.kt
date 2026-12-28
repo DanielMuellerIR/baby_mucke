@@ -30,7 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
@@ -45,6 +48,8 @@ import androidx.compose.ui.window.DialogProperties
 import de.babymucke.Appearance
 import de.babymucke.R
 import de.babymucke.UiError
+import de.babymucke.data.MAX_NAME_LENGTH
+import de.babymucke.data.MAX_URL_LENGTH
 import de.babymucke.data.Station
 import de.babymucke.data.isPlayable
 
@@ -55,7 +60,9 @@ internal data class StationDraft(val station: Station, val isNew: Boolean) {
         // Der Bearbeitungspuffer samt ID bleibt bei einer Drehung erhalten.
         val saver = listSaver<StationDraft?, Any>(
             save = { draft ->
-                if (draft == null) emptyList() else with(draft.station) {
+                if (draft == null || draft.station.name.length > MAX_NAME_LENGTH ||
+                    draft.station.url.length > MAX_URL_LENGTH
+                ) emptyList() else with(draft.station) {
                     listOf(id, name, url, enabled, favorite, draft.isNew)
                 }
             },
@@ -87,7 +94,11 @@ internal fun StationEditor(
     val station = draft.station
     val name = station.name.trim()
     val url = station.url.trim()
-    val validUrl = isPlayable(url)
+    var nameOverflow by remember(station.id) { mutableStateOf(false) }
+    var urlOverflow by remember(station.id) { mutableStateOf(false) }
+    val nameTooLong = nameOverflow || station.name.length > MAX_NAME_LENGTH
+    val urlTooLong = urlOverflow || station.url.length > MAX_URL_LENGTH
+    val validUrl = url.length <= MAX_URL_LENGTH && isPlayable(url)
     val invalidUrl = url.isNotEmpty() && !validUrl
 
     AlertDialog(
@@ -100,7 +111,16 @@ internal fun StationEditor(
             ) {
                 OutlinedTextField(
                     value = station.name,
-                    onValueChange = { onChange(draft.copy(station = station.copy(name = it))) },
+                    onValueChange = {
+                        nameOverflow = it.length > MAX_NAME_LENGTH
+                        if (!nameOverflow || it.length < station.name.length) {
+                            onChange(draft.copy(station = station.copy(name = it)))
+                        }
+                    },
+                    isError = nameTooLong,
+                    supportingText = if (nameTooLong) {
+                        { Text(stringResource(R.string.field_limit, MAX_NAME_LENGTH)) }
+                    } else null,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.station_name)) },
                     singleLine = true,
@@ -112,13 +132,20 @@ internal fun StationEditor(
                 )
                 OutlinedTextField(
                     value = station.url,
-                    onValueChange = { onChange(draft.copy(station = station.copy(url = it))) },
+                    onValueChange = {
+                        urlOverflow = it.length > MAX_URL_LENGTH
+                        if (!urlOverflow || it.length < station.url.length) {
+                            onChange(draft.copy(station = station.copy(url = it)))
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.station_url)) },
                     singleLine = true,
                     enabled = !saving,
-                    isError = invalidUrl,
-                    supportingText = if (invalidUrl) {
+                    isError = invalidUrl || urlTooLong,
+                    supportingText = if (urlTooLong) {
+                        { Text(stringResource(R.string.field_limit, MAX_URL_LENGTH)) }
+                    } else if (invalidUrl) {
                         { Text(stringResource(R.string.invalid_url)) }
                     } else null,
                     keyboardOptions = KeyboardOptions(
@@ -160,7 +187,7 @@ internal fun StationEditor(
         confirmButton = {
             TextButton(
                 onClick = { onSave(station.copy(name = name, url = url)) },
-                enabled = !saving && name.isNotEmpty() && validUrl,
+                enabled = !saving && name.length in 1..MAX_NAME_LENGTH && validUrl,
             ) {
                 Text(stringResource(R.string.save))
             }
@@ -177,6 +204,8 @@ internal fun StationEditor(
 internal fun SettingsDialog(
     current: Appearance,
     onChoose: (Appearance) -> Unit,
+    onPrivacy: () -> Unit,
+    onLegalNotice: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalMidiColors.current
@@ -217,6 +246,8 @@ internal fun SettingsDialog(
                     color = colors.secondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
+                TextButton(onClick = onPrivacy) { Text(stringResource(R.string.privacy)) }
+                TextButton(onClick = onLegalNotice) { Text(stringResource(R.string.legal_notice)) }
             }
         },
         confirmButton = {
@@ -246,8 +277,9 @@ internal fun ImportConfirmation(onDecision: (Boolean) -> Unit) {
 }
 
 @Composable
-internal fun ErrorDialog(error: UiError, onDismiss: () -> Unit) {
+internal fun ErrorDialog(error: UiError, onDismiss: () -> Unit, onRetry: () -> Unit) {
     val message = when (error) {
+        UiError.LOAD -> R.string.error_loading
         UiError.STATIONS -> R.string.error_stations
         UiError.HISTORY -> R.string.error_history
         UiError.IMPORT -> R.string.error_import
@@ -259,7 +291,13 @@ internal fun ErrorDialog(error: UiError, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.error_title)) },
         text = { Text(stringResource(message)) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+        confirmButton = {
+            if (error == UiError.LOAD) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+            else TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = {
+            if (error == UiError.LOAD) TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
     )
 }
 

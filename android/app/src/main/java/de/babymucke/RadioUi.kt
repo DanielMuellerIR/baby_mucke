@@ -5,7 +5,7 @@ import de.babymucke.data.Station
 
 enum class Appearance { SYSTEM, LIGHT, DARK }
 enum class Playback { READY, LOADING, PLAYING, STOPPED, ERROR }
-enum class UiError { STATIONS, HISTORY, IMPORT, EXPORT, OPEN_LINK, PLAYER }
+enum class UiError { LOAD, STATIONS, HISTORY, IMPORT, EXPORT, OPEN_LINK, PLAYER }
 enum class HistoryRange { DAY, THREE_DAYS, WEEK, MONTH, ALL }
 
 data class RadioUi(
@@ -20,6 +20,7 @@ data class RadioUi(
     val importPending: Boolean = false,
     val exporting: Boolean = false,
     val importing: Boolean = false,
+    val playerReady: Boolean = false,
     val saving: Boolean = false,
     val historyLoaded: Boolean = false,
     val stationWriteVersion: Long = 0,
@@ -37,7 +38,10 @@ interface RadioActions {
     fun exportStations()
     fun deleteSong(id: Long)
     fun clearHistory(range: HistoryRange)
+    fun openPrivacy()
+    fun openLegalNotice()
     fun openApple(song: Song)
     fun openSpotify(song: Song)
+    fun retryLoading()
     fun dismissError()
 }

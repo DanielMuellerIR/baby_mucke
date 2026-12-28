@@ -1,6 +1,6 @@
 # Baby, Mucke! — Projektplan
 
-Stand: 2026-12-27
+Stand: 2026-12-28
 
 ## Typ & Zweck
 - **Typ:** GUI-App
@@ -11,12 +11,13 @@ Stand: 2026-12-27
 
 - `android/` enthält die native App in Kotlin mit Jetpack Compose. Die Release-APK entsteht mit
   `./build.sh --android`. Einrichtung, Signatur und Tests stehen in [README.de.md](README.de.md).
+  Die Release-APK enthält [Paketnachweise](android/THIRD_PARTY.md), Lizenztexte und [Datenschutzhinweise](PRIVACY.md).
   Schlüssel gehören nicht ins Repo. Bei Updates immer dieselbe Signatur verwenden.
 - `VERSION`, Senderliste, Black-MIDI-Hintergrund und ICY-Testdaten in `TestData/` sind gemeinsam.
   Android liest die Versionsnummer beim Build und bildet daraus den versionCode.
   Das iPhone-Icon und die adaptive Android-Vordergrundgrafik zeigen dasselbe Lautsprechermotiv.
 - `RadioService` hält Media3-Player und MediaSession über die Activity hinaus am Leben.
-  `RadioSource` löst Playlists im Ladepfad auf. `StreamMetadata` liest ICY im Audiostream.
+  `RadioSource` löst Playlists im Ladepfad auf. `StreamMetadata` liest ICY, Vorbis-Kommentare und zeitgesteuerte ID3-Titel.
   Sender liegen als JSON, der lokale Verlauf in SQLite vor. Beim Anpassen der Fensterbreite
   und Schriftgröße wechselt die Oberfläche zwischen zwei Spalten und Reitern.
 - Ein gemeinsamer Rust-Kern lohnt sich derzeit nicht. Wiedergabe, Lebenszyklus und Oberfläche
@@ -199,6 +200,7 @@ Stand nach On-Device-Test (2026-07-08, echtes iPhone):
 
 <!-- directory-structure: generated -->
 - [AGENTS.md](AGENTS.md) — Projektprofil, Arbeitsregeln und dieses Datei-Verzeichnis.
+- [PRIVACY.md](PRIVACY.md) — Datenschutz für Android und iPhone.
 - [README.de.md](README.de.md) — Projekt-Einstieg und Nutzerdokumentation.
 - [README.md](README.md) — Projekt-Einstieg und Nutzerdokumentation.
 - `build.sh` — Release-Build ohne Signatur (Xcode oder Gradle), Ergebnispfad als letzte Zeile.

@@ -19,7 +19,7 @@ enum PlaylistResolver {
                 self = .passthrough
             case "audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/mpegurl":
                 self = .m3u
-            case "", "application/xml":
+            case "", "application/xml", "application/octet-stream", "binary/octet-stream":
                 self = .text
             // Gängige PLS-/ASX-Varianten aus dem audio/*-/video/*-Durchreichzweig ausnehmen.
             case "audio/x-scpls", "audio/scpls", "audio/x-ms-asf", "audio/x-ms-wax",
@@ -90,11 +90,25 @@ enum PlaylistResolver {
             if kind == .passthrough { return (nil, finalURL, kind) }
             var data = Data()
             data.reserveCapacity(65536)
+            var utf16 = false
             for try await byte in bytes {
-                // Binäre Antworten selbst bei falschem MIME-Typ nicht dekodieren.
-                if (byte < 32 && ![9, 10, 13].contains(byte)) || byte == 127 { return (nil, finalURL, kind) }
                 data.append(byte)
+                if data.count == 2 {
+                    utf16 = data.elementsEqual([0xff, 0xfe]) || data.elementsEqual([0xfe, 0xff])
+                }
+                // Bei UTF-16 gehören Nullbytes bereits zum ersten XML-Tag.
+                if !utf16 && ((byte < 32 && ![9, 10, 13].contains(byte)) || byte == 127) {
+                    return (nil, finalURL, kind)
+                }
                 if data.count >= 65536 { break }
+            }
+            if utf16 {
+                guard let xml = String(data: data, encoding: .utf16),
+                      xml.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<"),
+                      !xml.unicodeScalars.contains(where: {
+                          ($0.value < 32 && ![9, 10, 13].contains($0.value)) || $0.value == 127
+                      }) else { return (nil, finalURL, kind) }
+                return (xml, finalURL, kind)
             }
             let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
             return (text, finalURL, kind)

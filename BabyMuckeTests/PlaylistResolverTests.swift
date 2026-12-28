@@ -172,6 +172,8 @@ final class PlaylistResolverTests: XCTestCase {
         defer { session.invalidateAndCancel() }
 
         let cases: [(String, String)] = [
+            ("https://origin.example/relative.m3u", "https://origin.example/live.mp3"),
+            ("https://origin.example/utf16.asx", "https://origin.example/live.mp3"),
             ("https://origin.example/octet-pls.pls", "https://stream.example/octet.aac"),
             ("https://origin.example/binary-m3u.m3u", "https://cdn.example/radio/octet.mp3"),
             ("https://origin.example/octet-binary.pls", "https://cdn.example/stream"),
@@ -216,6 +218,12 @@ private final class PlaylistResponseProtocol: URLProtocol {
             finalURL = URL(string: "https://cdn.example/\(name)")!
             mime = ["ogg": "application/ogg", "octet": "application/octet-stream", "video": "video/mp4"][name] ?? "text/plain"
             body = name == "status" ? "OK" : (name == "binary" ? "OggS\u{00}\u{02}header" : "plain-looking-media")
+        case "/relative.m3u":
+            body = "../live.mp3"
+            mime = "application/octet-stream"
+        case "/utf16.asx":
+            body = "<ASX><ENTRY><REF HREF='live.mp3'/></ENTRY></ASX>"
+            mime = "audio/x-ms-asf"
         case "/octet-pls.pls":
             body = "[playlist]\nNumberOfEntries=1\nFile1=https://stream.example/octet.aac\n"
             mime = "application/octet-stream"
@@ -241,7 +249,7 @@ private final class PlaylistResponseProtocol: URLProtocol {
         let response = HTTPURLResponse(url: finalURL, statusCode: status, httpVersion: nil,
                                        headerFields: ["Content-Type": mime])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocol(self, didLoad: path == "/utf16.asx" ? body.data(using: .utf16)! : Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 

@@ -18,14 +18,18 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import de.babymucke.data.Station
 import de.babymucke.stream.PlaylistResolver
+import de.babymucke.stream.ResolvedStream
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class NowPlaying(
     val station: Station? = null,
@@ -49,6 +53,7 @@ class RadioService : MediaSessionService(), Player.Listener {
     private var metadata: StreamMetadata? = null
     private var generation = 0L
     private var awaitingForeground = false
+    private var retriedPlaylist = false
 
     inner class LocalBinder : Binder() {
         val service get() = this@RadioService
@@ -74,7 +79,7 @@ class RadioService : MediaSessionService(), Player.Listener {
         )
         session = MediaSession.Builder(this, RemotePlayer())
             .setSessionActivity(openApp)
-            .setCallback(RadioCommands)
+            .setCallback(RadioCommands())
             .build()
         addSession(session)
         scope.launch { app.stations.stations.collect(::synchronize) }
@@ -87,10 +92,11 @@ class RadioService : MediaSessionService(), Player.Listener {
         reset()
         app.stations.markPlayed(saved.id)
         now.value = NowPlaying(saved, Playback.LOADING)
+        retriedPlaylist = false
         start(saved)
     }
 
-    private fun start(station: Station, detectedHls: String? = null) {
+    private fun start(station: Station, detected: ResolvedStream? = null) {
         val request = generation
         val item = MediaItem.Builder()
             .setMediaId(request.toString())
@@ -99,7 +105,7 @@ class RadioService : MediaSessionService(), Player.Listener {
             .build()
         // Der Zeichensatz gehört zur konkreten HTTP-Antwort. Ein später Header
         // des alten Senders darf den Decoder des nächsten nicht verändern.
-        val listener = StreamMetadata(item.mediaId) { title ->
+        val listener = StreamMetadata(item.mediaId, resolver) { title ->
             if (request == generation) showTitle(title)
         }
         metadata = listener
@@ -113,7 +119,7 @@ class RadioService : MediaSessionService(), Player.Listener {
                 if (request == generation) player.addAnalyticsListener(listener)
             }
         }.send()
-        player.setMediaSource(RadioSource(item, resolver, app.client, listener, detectedHls))
+        player.setMediaSource(RadioSource(item, resolver, app.client, listener, detected))
         // Ab Android 15 darf eine Hintergrund-App erst nach der
         // Vordergrundmeldung Audiofokus anfordern. Das gilt auch beim
         // Fortsetzen per Kopfhörer nach Ablauf der Media3-Nachlaufzeit.
@@ -166,12 +172,13 @@ class RadioService : MediaSessionService(), Player.Listener {
         if (!now.value.active || player.currentMediaItem?.mediaId != generation.toString()) return
         when {
             player.playerError != null -> {
-                val hls = metadata?.hlsUrl
+                val playlist = metadata?.playlist
                 val station = now.value.station
-                if (hls != null && station != null) {
+                if (playlist != null && station != null && !retriedPlaylist) {
+                    retriedPlaylist = true
                     reset()
                     now.value = NowPlaying(station, Playback.LOADING)
-                    start(station, hls)
+                    start(station, playlist)
                 } else stopRadio(Playback.ERROR)
             }
             player.playbackState == Player.STATE_ENDED -> stopRadio()
@@ -234,15 +241,48 @@ class RadioService : MediaSessionService(), Player.Listener {
             // Ein Medienknopf kann dem ersten Laden der Sender zuvorkommen.
             // Ein inzwischen gewählter Sender oder Stopp hat Vorrang.
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                app.awaitStations()
-                if (request == generation) {
-                    (now.value.station ?: app.stations.defaultStation())?.let(this@RadioService::play)
+                // Der vom System gestartete Dienst muss zeitnah spielen oder
+                // sich selbst beenden, auch wenn keine Sender mehr aktiv sind.
+                val station = withTimeoutOrNull(3_000) {
+                    app.awaitStations()
+                    now.value.station ?: app.stations.defaultStation()
                 }
+                if (request != generation) return@launch
+                if (station == null) stopSelf() else this@RadioService.play(station)
             }
         }
         override fun pause() = stopRadio()
         override fun stop() = stopRadio()
         override fun setPlayWhenReady(playWhenReady: Boolean) = if (playWhenReady) play() else pause()
+    }
+
+    private inner class RadioCommands : MediaSession.Callback {
+        // Live-Radio hat keine Position zum Fortsetzen. Die Auswahl ist beim
+        // Kaltstart ggf. noch leer. RemotePlayer.play wartet auf die Sender
+        // und öffnet ausschließlich dort die neue RadioSource.
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val station = now.value.station ?: app.stations.defaultStation()
+            val item = station?.let {
+                MediaItem.Builder().setMediaId(it.id).setUri(it.url)
+                    .setMediaMetadata(description(it, "")).build()
+            }
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(listOfNotNull(item), C.INDEX_UNSET, C.TIME_UNSET)
+            )
+        }
+
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val allowed = Player.Commands.Builder().addAll(
+                Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE,
+                Player.COMMAND_GET_METADATA, Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP,
+                Player.COMMAND_PREPARE, Player.COMMAND_GET_AUDIO_ATTRIBUTES
+            ).build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailablePlayerCommands(allowed).build()
+        }
     }
 
     override fun onDestroy() {
@@ -256,18 +296,5 @@ class RadioService : MediaSessionService(), Player.Listener {
 
     companion object {
         const val LOCAL_BIND = "de.babymucke.LOCAL_BIND"
-    }
-}
-
-@OptIn(UnstableApi::class)
-private object RadioCommands : MediaSession.Callback {
-    override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-        val allowed = Player.Commands.Builder().addAll(
-            Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE,
-            Player.COMMAND_GET_METADATA, Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP,
-            Player.COMMAND_PREPARE, Player.COMMAND_GET_AUDIO_ATTRIBUTES
-        ).build()
-        return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-            .setAvailablePlayerCommands(allowed).build()
     }
 }

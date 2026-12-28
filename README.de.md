@@ -19,11 +19,11 @@ Baby, Mucke! spielt Internetradio auf dem iPhone und auf Android-Geräten. Tippe
 - Playlist-Auflösung für `.pls` / `.m3u` / `.asx` / `.xspf`.
 - **Oberfläche auf Deutsch und Englisch** (folgt der Systemsprache).
 
-> Auf dem iPhone nutzt die App Apples AVFoundation. Android spielt mit Media3. Auf einem echten iPhone wurden MP3, AAC, Ogg/Opus und Ogg/Vorbis erfolgreich getestet. Auf dem iPhone fehlen bei Ogg-Streams meist die Live-Titel. Android kann zusätzlich Titel aus Vorbis-Kommentaren anzeigen, wenn der Decoder sie liefert.
+> Auf dem iPhone nutzt die App Apples AVFoundation. Android spielt mit Media3. Auf einem echten iPhone wurden MP3, AAC, Ogg/Opus und Ogg/Vorbis erfolgreich getestet. Auf dem iPhone fehlen bei Ogg-Streams meist die Live-Titel. Android kann zusätzlich Titel aus Vorbis-Kommentaren und zeitgesteuerten ID3-Daten anzeigen, wenn der Decoder sie liefert.
 
 ## Android ab Version 8
 
-Öffne die signierte APK auf dem Gerät. Wenn Android nachfragt, erlaube der verwendeten Dateien-App die Installation und entziehe ihr die Erlaubnis danach wieder. Installiere Updates über die bestehende App, damit Sender und Verlauf erhalten bleiben.
+Lade die signierte APK aus den [GitHub-Releases](https://github.com/DanielMuellerIR/baby_mucke/releases/latest) und öffne sie auf dem Gerät. Wenn Android nachfragt, erlaube der verwendeten Dateien-App die Installation und entziehe ihr die Erlaubnis danach wieder. Installiere Updates über die bestehende App, damit Sender und Verlauf erhalten bleiben.
 
 Die App merkt sich den letzten Sender und wartet beim Start auf deine Wiedergabeaktion. Bei wenig Platz oder großer Schrift wechselst du oben zwischen Sendern und Verlauf. Auf breiteren Displays siehst du beide nebeneinander. Über den Stift kannst du Sender bearbeiten, anlegen und als JSON übertragen. Ein bestätigter Import ersetzt die Liste. Exportiere sie vor einer Deinstallation.
 
@@ -78,6 +78,8 @@ Das Skript wählt das Gerät automatisch, wenn genau eines verbunden ist. Bei me
 
 ## Daten
 
+[Datenschutzhinweise](PRIVACY.md#datenschutz) · [Impressum](https://dm0.de/impressum.html)
+
 Android speichert Sender als JSON und den Verlauf in einer lokalen SQLite-Datenbank. Auf dem iPhone liegen beide als JSON in der App-Sandbox.
 
 ```
@@ -93,6 +95,6 @@ Die App verbindet sich für die Wiedergabe und die Playlist-Auflösung mit dem g
 
 Unter Android kommen Kotlin, Jetpack Compose, AndroidX Media3 und OkHttp zum Einsatz, auf dem iPhone SwiftUI und AVFoundation. Die Oberfläche verwendet Systemschriften. Die App enthält das eigene Symbol, den Black-MIDI-Hintergrund und die Startliste mit Sendernamen und Stream-Adressen. Die Audiodaten kommen als Streams von den Sendern.
 
-Für das Projekt gilt die [MIT-Lizenz](LICENSE).
+Für das Projekt gilt die [MIT-Lizenz](LICENSE). Die [Android-Paketliste](android/THIRD_PARTY.md) nennt Bibliotheken, Versionen und Lizenzen.
 
 [Änderungen](CHANGELOG.md)

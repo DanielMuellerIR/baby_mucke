@@ -19,11 +19,11 @@ Baby, Mucke! plays internet radio on iPhone and Android. Tap a station to listen
 - Playlist resolution for `.pls` / `.m3u` / `.asx` / `.xspf`.
 - **UI in German and English** (follows the system language).
 
-> Playback uses AVFoundation on iPhone and Media3 on Android. MP3, AAC, Ogg/Opus and Ogg/Vorbis were successfully tested on a physical iPhone. Ogg streams usually lack live titles on iPhone. Android can also display titles from Vorbis comments when the decoder exposes them.
+> Playback uses AVFoundation on iPhone and Media3 on Android. MP3, AAC, Ogg/Opus and Ogg/Vorbis were successfully tested on a physical iPhone. Ogg streams usually lack live titles on iPhone. Android can also display titles from Vorbis comments and timed ID3 metadata when the decoder exposes them.
 
 ## Android 8 and later
 
-Open the signed APK on your device. If Android prompts you, allow your file manager to install apps and revoke that permission afterwards. Install updates over the existing app to keep your stations and history.
+Download the signed APK from [GitHub Releases](https://github.com/DanielMuellerIR/baby_mucke/releases/latest) and open it on your device. If Android prompts you, allow your file manager to install apps and revoke that permission afterwards. Install updates over the existing app to keep your stations and history.
 
 The app remembers your last station and waits for you to start playback. Switch between stations and history using the tabs when space is limited or the text size is large. Wider screens show both lists side by side. Tap the pencil to add, edit, import or export stations. Confirming an import replaces the list. Export your stations as JSON before uninstalling.
 
@@ -78,6 +78,8 @@ The script selects the device automatically when exactly one is connected. With 
 
 ## Data
 
+[Privacy information](PRIVACY.md#privacy) · [Legal notice](https://dm0.de/impressum.html)
+
 Android stores stations as JSON and history in a local SQLite database. On iPhone both live in JSON files inside the app sandbox.
 
 ```
@@ -93,6 +95,6 @@ Playback and playlist resolution connect to the selected station. HTTP-only stat
 
 Android uses Kotlin, Jetpack Compose, AndroidX Media3 and OkHttp. The iPhone app uses SwiftUI and AVFoundation. The app uses system fonts and bundles the app’s icon, Black MIDI background and starter list of station names and stream URLs. Audio is streamed from broadcasters.
 
-The project is licensed under [MIT](LICENSE).
+The project is licensed under [MIT](LICENSE). The [Android dependency list](android/THIRD_PARTY.md) covers libraries, versions and licenses.
 
 [Change history](CHANGELOG.md)

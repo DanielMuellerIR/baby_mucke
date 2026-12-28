@@ -33,17 +33,20 @@ class RadioModel(application: Application) : AndroidViewModel(application) {
     private var importJob: Job? = null
     val pendingImport = MutableStateFlow<Uri?>(null)
     private val player = MutableStateFlow(NowPlaying())
+    private val playerReady = MutableStateFlow(false)
     private var connectionBinder: RadioService.LocalBinder? = null
     private var observation: Job? = null
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             connectionBinder = binder as RadioService.LocalBinder
+            playerReady.value = true
             observation?.cancel()
             observation = viewModelScope.launch { binder.service.nowPlaying.collect { player.value = it } }
         }
         override fun onServiceDisconnected(name: ComponentName) {
             observation?.cancel()
             connectionBinder = null
+            playerReady.value = false
             player.value = NowPlaying()
             report(UiError.PLAYER)
         }
@@ -53,6 +56,11 @@ class RadioModel(application: Application) : AndroidViewModel(application) {
         connection, Context.BIND_AUTO_CREATE
     )
 
+    init {
+        if (!bound) report(UiError.PLAYER)
+        app.retryLoading()
+    }
+
     private val content = combine(app.stations.stations, app.history.entries, player, appearance, app.historyLoaded) {
         stations, history, now, mode, loaded ->
         RadioUi(
@@ -60,7 +68,9 @@ class RadioModel(application: Application) : AndroidViewModel(application) {
             now.playback, now.title, now.startedAt, mode, historyLoaded = loaded
         )
     }
-    private val display = combine(content, app.exporting) { ui, exporting -> ui.copy(exporting = exporting) }
+    private val display = combine(content, app.exporting, playerReady) { ui, exporting, ready ->
+        ui.copy(exporting = exporting, playerReady = ready)
+    }
     val state = combine(display, writing, pendingImport, app.error, stationWriteVersion) { ui, busy, pending, error, version ->
         ui.copy(
             saving = busy != Write.IDLE, importing = busy == Write.IMPORT,
@@ -153,6 +163,11 @@ class RadioModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun report(error: UiError) { app.error.value = error }
+    fun retryLoading() {
+        dismissError()
+        app.retryLoading()
+    }
+
     fun dismissError() { app.error.value = null }
 
     override fun onCleared() {

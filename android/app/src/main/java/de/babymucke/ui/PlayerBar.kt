@@ -66,7 +66,7 @@ internal fun PlayerBar(state: RadioUi, compact: Boolean, onToggle: () -> Unit) {
             icon = if (active) Icons.Filled.Stop else Icons.Filled.PlayArrow,
             label = stringResource(if (active) R.string.playback_stop else R.string.playback_start),
             onClick = onToggle,
-            enabled = active || state.current != null || state.stations.any { it.enabled },
+            enabled = state.playerReady && (active || state.current != null || state.stations.any { it.enabled }),
             active = active,
             playback = true,
             tint = if (playing) colors.green else colors.cyan,

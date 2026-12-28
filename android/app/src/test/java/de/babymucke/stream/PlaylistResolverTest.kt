@@ -9,6 +9,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
@@ -61,6 +62,41 @@ class PlaylistResolverTest {
 
         server.enqueue(playlist("application/x-mpegurl", "listen"))
         assertEquals(stream("/radio/listen"), resolver.resolve(url("/radio/list.m3u")))
+    }
+
+    @Test
+    fun extensionlessPlaylistPreviewPreservesBytesAndDistinguishesHls() {
+        val client = OkHttpClient()
+        val request = Request.Builder().url(server.url("/radio/listen")).build()
+        for ((body, expected) in listOf(
+            "#EXTM3U\n#EXTINF:-1,Radio\n../live.mp3" to stream("/live.mp3"),
+            "#EXTM3U\n#EXT-X-TARGETDURATION:5\npart.ts" to ResolvedStream(url("/radio/listen"), true),
+            "#EXTM3U\nlisten" to null,
+        )) {
+            server.enqueue(playlist("audio/x-mpegurl", body))
+            client.newCall(request).execute().use { response ->
+                assertEquals(expected, resolver.detectPlaylist(response))
+                assertEquals(body, response.body!!.string())
+            }
+        }
+    }
+
+    @Test
+    fun plainRelativeM3uWithGenericMimeUsesTheDocumentPath() = runBlocking {
+        server.enqueue(playlist("application/octet-stream", "../live.mp3"))
+        assertEquals(stream("/live.mp3"), resolver.resolve(url("/radio/list.m3u")))
+        server.enqueue(playlist("binary/octet-stream", "OK"))
+        assertEquals(stream("/status.m3u"), resolver.resolve(url("/status.m3u")))
+    }
+
+    @Test
+    fun bomMarkedUtf16XmlResolvesInEitherByteOrder() = runBlocking {
+        for (encoding in listOf(Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            val xml = "\uFEFF<ASX><ENTRY><REF HREF='live.mp3'/></ENTRY></ASX>"
+            server.enqueue(MockResponse().setHeader("Content-Type", "audio/x-ms-asf")
+                .setBody(Buffer().writeString(xml, encoding)))
+            assertEquals(stream("/radio/live.mp3"), resolver.resolve(url("/radio/outer.asx")))
+        }
     }
 
     @Test

@@ -290,6 +290,20 @@ class StationStoreTest {
     }
 
     @Test
+    fun failedDocumentCloseDoesNotCommitOrReplaceTheBackup() = runBlocking {
+        val store = StationStore(testContext).also { it.load() }
+        val before = original.readBytes()
+        val backup = File(directory, "stations.backup.json").apply { writeText("[]") }
+        val input = object : FilterInputStream("""[{"name":"Neu","url":"https://one.example"}]""".byteInputStream()) {
+            override fun close() = throw IOException("Provider could not close the document")
+        }
+        assertTrue(runCatching { store.importFrom(input) }.exceptionOrNull() is IOException)
+        assertArrayEquals(before, original.readBytes())
+        assertEquals("[]", backup.readText())
+        assertEquals(decodeStations(before.inputStream()).stations, store.stations.value)
+    }
+
+    @Test
     fun aSlowCancelledImportDoesNotHoldTheWriteLockOrReplaceTheBackup() = runBlocking {
         val store = StationStore(testContext).also { it.load() }
         val started = CompletableDeferred<Unit>()

@@ -8,7 +8,7 @@ import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /** Ein Dokumentanbieter kann sowohl beim Öffnen als auch mitten im Stream blockieren. */
@@ -17,16 +17,21 @@ internal class StationImport {
     private val stream = AtomicReference<InputStream?>()
 
     suspend fun run(resolver: ContentResolver, uri: Uri, store: StationStore) = withContext(Dispatchers.IO) {
+        val file = checkNotNull(resolver.openAssetFileDescriptor(uri, "r", signal))
+        // createInputStream übergibt den Deskriptor an einen AutoCloseInputStream.
+        val input = try {
+            file.createInputStream()
+        } catch (error: Exception) {
+            file.close()
+            throw error
+        }
+        stream.set(input)
         try {
-            checkNotNull(resolver.openAssetFileDescriptor(uri, "r", signal)).use { file ->
-                file.createInputStream().use {
-                    stream.set(it)
-                    currentCoroutineContext().ensureActive()
-                    store.importFrom(it)
-                }
-            }
+            store.importFrom(input)
         } finally {
             stream.set(null)
+            // Auch vor Eintritt in den IO-Kontext kann der Job bereits beendet sein.
+            if (!currentCoroutineContext().isActive) runCatching { input.close() }
         }
     }
 

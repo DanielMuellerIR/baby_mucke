@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity(), RadioActions {
     override fun confirmImport(replace: Boolean) = model.confirmImport(replace)
     override fun deleteSong(id: Long) = model.deleteSong(id)
     override fun clearHistory(range: HistoryRange) = model.clearHistory(range)
+    override fun retryLoading() = model.retryLoading()
     override fun dismissError() = model.dismissError()
 
     override fun pickImport() = launchExternal(UiError.IMPORT) {
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity(), RadioActions {
     }
 
     override fun exportStations() = launchExternal(UiError.EXPORT) { exporter.launch("stations.json") }
+    override fun openPrivacy() = open("https://github.com/DanielMuellerIR/baby_mucke/blob/main/PRIVACY.md")
+    override fun openLegalNotice() = open("https://dm0.de/impressum.html")
     override fun openApple(song: Song) = open(MusicLinks.apple(song.raw))
     override fun openSpotify(song: Song) = open(MusicLinks.spotify(song.raw))
 

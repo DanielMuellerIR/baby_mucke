@@ -32,7 +32,7 @@ internal class RadioSource(
     private val resolver: PlaylistResolver,
     private val client: OkHttpClient,
     private val metadata: StreamMetadata,
-    private val detectedHls: String? = null,
+    private val detected: ResolvedStream? = null,
 ) : CompositeMediaSource<Unit>() {
     @Volatile private var item = initial
     private var child: MediaSource? = null
@@ -44,8 +44,8 @@ internal class RadioSource(
         val dispatcher = Handler(checkNotNull(Looper.myLooper())).asCoroutineDispatcher()
         resolution = CoroutineScope(dispatcher).launch {
             try {
-                val stream = detectedHls?.let { ResolvedStream(it, true) }
-                    ?: resolver.resolve(checkNotNull(item.localConfiguration).uri.toString())
+                val stream = detected?.takeIf { it.hls }
+                    ?: resolver.resolve(detected?.url ?: checkNotNull(item.localConfiguration).uri.toString())
                 val resolved = item.buildUpon().setUri(stream.url).apply {
                     if (stream.hls) setMimeType(MimeTypes.APPLICATION_M3U8)
                 }.build()

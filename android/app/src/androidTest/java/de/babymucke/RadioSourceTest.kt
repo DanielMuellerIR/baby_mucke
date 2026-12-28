@@ -2,6 +2,8 @@ package de.babymucke
 
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Metadata
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -27,6 +29,19 @@ import org.junit.runner.RunWith
 @OptIn(UnstableApi::class)
 class RadioSourceTest {
     @Test
+    fun onlyTimedId3TitlesBecomeSongChanges() {
+        val titles = mutableListOf<String>()
+        val listener = StreamMetadata("one", PlaylistResolver(OkHttpClient())) { titles.add(it) }
+        val artist = TextInformationFrame("TPE1", null, listOf("Artist"))
+        val first = Metadata(artist, TextInformationFrame("TIT2", null, listOf("One")))
+        listener.readTrackTitle(first, timed = false)
+        listener.readTrackTitle(first, timed = true)
+        listener.readTrackTitle(Metadata(artist), timed = true)
+        listener.readTrackTitle(Metadata(TextInformationFrame("TIT2", null, listOf("Two"))), timed = true)
+        assertEquals(listOf("Artist - One", "Two"), titles)
+    }
+
+    @Test
     fun readsIcyFromThePlayingConnectionAfterResolvingAsx() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("<asx><entry><ref href='live'/></entry></asx>"))
@@ -41,7 +56,7 @@ class RadioSourceTest {
                 .setUri(server.url("/radio.asx").toString()).build()
             val title = CompletableDeferred<String>()
             val playing = CompletableDeferred<Unit>()
-            val metadata = StreamMetadata(item.mediaId) { title.complete(it) }
+            val metadata = StreamMetadata(item.mediaId, PlaylistResolver(client)) { title.complete(it) }
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             withContext(Dispatchers.Main) {
                 val player = ExoPlayer.Builder(context).build()

@@ -33,20 +33,42 @@ class RadioApp : Application() {
     private val scope = MainScope()
     private val historyLock = Mutex()
     private lateinit var initialStations: Job
+    private var initialHistory: Job? = null
 
     suspend fun awaitStations() = initialStations.join()
 
     override fun onCreate() {
         super.onCreate()
-        initialStations = scope.launch { attempt(UiError.STATIONS) { stations.load() } }
-        changeHistory { load(); historyLoaded.value = true }
+        retryLoading()
+    }
+
+    // Niemals einen bereits benutzbaren Store neu einlesen. Beim Nachholen
+    // der ID-Migration kann z. B. nur das Schreiben fehlgeschlagen sein.
+    fun retryLoading() {
+        if (!stations.loaded && (!::initialStations.isInitialized || initialStations.isCompleted)) {
+            initialStations = scope.launch {
+                if (!attempt(UiError.LOAD) { stations.load() } && stations.loaded) {
+                    error.value = UiError.STATIONS
+                }
+            }
+        }
+        if (!historyLoaded.value && initialHistory?.isActive != true) {
+            initialHistory = scope.launch {
+                historyLock.withLock {
+                    historyLoaded.value = attempt(UiError.LOAD) { history.load() }
+                }
+            }
+        }
     }
 
     // Ein Stop darf eine noch laufende Speicherung des Titels nicht überholen.
     // Diese Arbeiten überleben auch das Schließen von Activity und Dienst.
     fun changeHistory(change: suspend SongHistory.() -> Unit) {
         scope.launch {
-            historyLock.withLock { attempt(UiError.HISTORY) { history.change() } }
+            historyLock.withLock {
+                if (historyLoaded.value) attempt(UiError.HISTORY) { history.change() }
+                else error.value = UiError.LOAD
+            }
         }
     }
 
